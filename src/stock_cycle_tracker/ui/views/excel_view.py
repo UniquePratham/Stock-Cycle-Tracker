@@ -141,17 +141,38 @@ class ExcelView(rio.Component):
         total_cycles_count = len(all_cycles)
         unique_stocks_count = len(set(s.symbol for s, _ in all_cycles))
 
+        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
+        # is given a width. `window_width` is in font-height units, so it is
+        # converted to pixels before being used as a width.
+        #
+        # On desktop the page is a two-column layout, so each column only gets
+        # half the content width. Giving a column the full width is what pushed
+        # the page past the viewport.
+        px_per_unit = self.session.pixels_per_font_height or 16.0
+        viewport_px = self.session.window_width * px_per_unit
+        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+        column_width = content_width if is_mobile else max(12.0, (content_width - 2.0) / 2.0)
+        # The preview card sits inside the column with its own padding, so the
+        # text inside it gets less than the column width.
+        preview_text_width = max(8.0, column_width - 4.0)
+        import sys as _sys
+        print(f"DEBUG excel ww={self.session.window_width} ppfh={px_per_unit} cw={content_width} col={column_width} prev={preview_text_width}", file=_sys.stderr, flush=True)
+
         # Page Header
         header = rio.Column(
             rio.Text(
                 "Excel Ingestion & Analytical Reporting",
                 font_size=1.3 if is_mobile else 1.7,
                 font_weight="bold",
+                overflow="wrap",
+                min_width=content_width,
             ),
             rio.Text(
                 "Upload a spreadsheet, preview the rows, or download a report",
                 font_size=0.78 if is_mobile else 0.9,
                 fill=COLOR_TEXT_MUTED,
+                overflow="wrap",
+                min_width=content_width,
             ),
             spacing=0.06,
             margin_x=0.4 if is_mobile else 1.2,
@@ -173,19 +194,24 @@ class ExcelView(rio.Component):
                     "Bulk Ingest Research Dates (.xlsx / Google Sheets)",
                     font_size=1.0 if is_mobile else 1.15,
                     font_weight="bold",
+                    overflow="wrap",
+                    min_width=column_width - 2.0,
                 ),
                 rio.Text(
                     "Required columns: 'Stock Name' and 'Reference Date' (e.g. 10-Jan-2014)",
                     font_size=0.75 if is_mobile else 0.82,
                     fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=column_width - 2.0,
                 ),
                 spacing=0.02,
                 align_x=0.0,
+                grow_x=True,
             ),
             spacing=0.4,
             align_y=0.5,
             align_x=0.0,
-            grow_x=False,
+            grow_x=True,
         )
 
         upload_card = rio.Card(
@@ -235,13 +261,15 @@ class ExcelView(rio.Component):
                     f"Selected File: {self.uploaded_file_name}" if self.uploaded_file_name else "No file selected yet",
                     font_size=0.8 if is_mobile else 0.85,
                     fill=COLOR_UP_STRONG if self.uploaded_file_name else COLOR_TEXT_DIM,
+                    overflow="wrap",
+                    min_width=column_width - 2.0,
                 ),
                 # Google Docs / Sheets URL Ingestion
                 rio.FlowContainer(
                     rio.TextInput(
-                        label="Google Sheets Public Share Link / XLSX URL",
+                        label="Sheets Link / XLSX URL" if is_mobile else "Google Sheets Public Share Link / XLSX URL",
                         text=self.bind().url_input,
-                        min_width=12.0 if is_mobile else 18.0,
+                        min_width=column_width - 2.0,
                         grow_x=True,
                     ),
                     rio.Button(
@@ -387,13 +415,31 @@ class ExcelView(rio.Component):
                         rio.Card(
                             rio.Column(
                                 rio.Row(
-                                    rio.Text(f"#{idx} {sym}", font_weight="bold", font_size=0.85),
-                                    rio.Spacer(),
-                                    rio.Text("Sample Schema", font_size=0.68, fill=COLOR_TEXT_DIM),
+                                    rio.Text(
+                                        f"#{idx} {sym}",
+                                        font_weight="bold",
+                                        font_size=0.85,
+                                        overflow="wrap",
+                                        min_width=preview_text_width - 8.0,
+                                    ),
+                                    rio.Text(
+                                        "Sample Schema",
+                                        font_size=0.68,
+                                        fill=COLOR_TEXT_DIM,
+                                        overflow="wrap",
+                                        min_width=5.0,
+                                    ),
+                                    spacing=0.3,
                                     align_y=0.5,
                                     grow_x=True,
                                 ),
-                                rio.Text(f"Sample Date: {dt}", font_size=0.72, fill=COLOR_TEXT_MUTED),
+                                rio.Text(
+                                    f"Sample Date: {dt}",
+                                    font_size=0.72,
+                                    fill=COLOR_TEXT_MUTED,
+                                    overflow="wrap",
+                                    min_width=preview_text_width - 1.0,
+                                ),
                                 spacing=0.06,
                                 margin=0.3,
                                 grow_x=True,
@@ -445,27 +491,44 @@ class ExcelView(rio.Component):
                 rio.Row(
                     rio.Icon("material/preview", fill=rio.Color.from_hex("#3B82F6"), min_width=1.3 if is_mobile else 1.5, min_height=1.3 if is_mobile else 1.5),
                     rio.Column(
-                        rio.Text("Spreadsheet Structure Preview (Top 5 Sample)", font_size=1.0 if is_mobile else 1.15, font_weight="bold"),
-                        rio.Text("Verify correct column header mapping and date structure before batch importing", font_size=0.75 if is_mobile else 0.82, fill=COLOR_TEXT_MUTED),
+                        rio.Text(
+                            "Spreadsheet Structure Preview (Top 5 Sample)",
+                            font_size=1.0 if is_mobile else 1.15,
+                            font_weight="bold",
+                            overflow="wrap",
+                            min_width=preview_text_width,
+                        ),
+                        rio.Text(
+                            "Verify correct column header mapping and date structure before batch importing",
+                            font_size=0.75 if is_mobile else 0.82,
+                            fill=COLOR_TEXT_MUTED,
+                            overflow="wrap",
+                            min_width=preview_text_width,
+                        ),
                         spacing=0.02,
                         align_x=0.0,
+                        grow_x=True,
                     ),
                     spacing=0.4,
                     align_y=0.5,
                     align_x=0.0,
-                    grow_x=False,
+                    grow_x=True,
                 ),
                 rio.Separator(),
                 *preview_rows,
                 spacing=0.35 if is_mobile else 0.45,
                 margin=0.6 if is_mobile else 0.8,
                 grow_x=True,
+                # Without a width the column sizes to its widest child, and a
+                # `Text` with `overflow="wrap"` reports its unwrapped width as
+                # its minimum. Pinning the column to the available width is what
+                # makes the wrap actually happen.
+                min_width=column_width,
             ),
             corner_radius=0.5,
             color="neutral",
             grow_x=True,
         )
-
         left_column = rio.Column(
             upload_card,
             preview_card,
@@ -486,19 +549,24 @@ class ExcelView(rio.Component):
                     "Analytical Export",
                     font_size=1.0 if is_mobile else 1.15,
                     font_weight="bold",
+                    overflow="wrap",
+                    min_width=column_width - 3.0,
                 ),
                 rio.Text(
                     "Generates complete 18-column Excel workbook with prices, modes, cycles, and buckets",
                     font_size=0.75 if is_mobile else 0.82,
                     fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=column_width - 3.0,
                 ),
                 spacing=0.02,
                 align_x=0.0,
+                grow_x=True,
             ),
             spacing=0.4,
             align_y=0.5,
             align_x=0.0,
-            grow_x=False,
+            grow_x=True,
         )
 
         export_card = rio.Card(
@@ -583,8 +651,21 @@ class ExcelView(rio.Component):
             if is_mobile:
                 spec_rows.append(
                     rio.Column(
-                        rio.Text(label_text, font_weight="bold", font_size=0.8, fill=rio.Color.from_hex(color_hex)),
-                        rio.Text(desc_text, font_size=0.75, fill=COLOR_TEXT_MUTED),
+                        rio.Text(
+                            label_text,
+                            font_weight="bold",
+                            font_size=0.8,
+                            fill=rio.Color.from_hex(color_hex),
+                            overflow="wrap",
+                            min_width=column_width - 2.0,
+                        ),
+                        rio.Text(
+                            desc_text,
+                            font_size=0.75,
+                            fill=COLOR_TEXT_MUTED,
+                            overflow="wrap",
+                            min_width=column_width - 2.0,
+                        ),
                         spacing=0.04,
                         grow_x=True,
                     )
@@ -593,7 +674,13 @@ class ExcelView(rio.Component):
                 spec_rows.append(
                     rio.Row(
                         rio.Text(label_text, font_weight="bold", font_size=0.82, fill=rio.Color.from_hex(color_hex), min_width=8.0),
-                        rio.Text(desc_text, font_size=0.8, fill=COLOR_TEXT_MUTED),
+                        rio.Text(
+                            desc_text,
+                            font_size=0.8,
+                            fill=COLOR_TEXT_MUTED,
+                            overflow="wrap",
+                            min_width=max(8.0, column_width - 10.0),
+                        ),
                         spacing=0.3,
                         align_y=0.5,
                         grow_x=True,
@@ -605,15 +692,28 @@ class ExcelView(rio.Component):
                 rio.Row(
                     rio.Icon("material/info", fill=rio.Color.from_hex("#8B5CF6"), min_width=1.3 if is_mobile else 1.5, min_height=1.3 if is_mobile else 1.5),
                     rio.Column(
-                        rio.Text("Spreadsheet Specifications & Recognized Columns", font_size=1.0 if is_mobile else 1.15, font_weight="bold"),
-                        rio.Text("Intelligent column mapping automatically detects all common naming variations", font_size=0.75 if is_mobile else 0.82, fill=COLOR_TEXT_MUTED),
+                        rio.Text(
+                            "Spreadsheet Specifications & Recognized Columns",
+                            font_size=1.0 if is_mobile else 1.15,
+                            font_weight="bold",
+                            overflow="wrap",
+                            min_width=column_width - 3.0,
+                        ),
+                        rio.Text(
+                            "Intelligent column mapping automatically detects all common naming variations",
+                            font_size=0.75 if is_mobile else 0.82,
+                            fill=COLOR_TEXT_MUTED,
+                            overflow="wrap",
+                            min_width=column_width - 3.0,
+                        ),
                         spacing=0.02,
                         align_x=0.0,
+                        grow_x=True,
                     ),
                     spacing=0.4,
                     align_y=0.5,
                     align_x=0.0,
-                    grow_x=False,
+                    grow_x=True,
                 ),
                 rio.Separator(),
                 rio.Column(
@@ -664,4 +764,12 @@ class ExcelView(rio.Component):
             spacing=0.5 if is_mobile else 0.6,
             grow_x=True,
             margin_bottom=1.0,
+            # Without a width the page column sizes to its widest child, and a
+            # `Text` with `overflow="wrap"` reports its unwrapped width as its
+            # minimum. Pinning the page to the viewport is what makes the wrap
+            # actually happen instead of widening the document.
+            min_width=content_width,
+            # `align_x` stops Rio wrapping this in a stretching `align-outer`,
+            # which would let a wide child widen the whole page.
+            align_x=0.0,
         )
