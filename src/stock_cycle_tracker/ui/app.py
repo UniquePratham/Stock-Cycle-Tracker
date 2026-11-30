@@ -103,7 +103,11 @@ class RootComponent(rio.Component):
 
     # One-shot URL that sets the httponly session cookie. Rendered as a hidden
     # image so the browser fetches it (applying Set-Cookie) without navigating.
-    _pending_cookie_url: str = ""
+    #
+    # The name must not start with an underscore: Rio only treats public
+    # attributes as observables, so a `_pending_cookie_url` assignment would
+    # never schedule a rebuild and the image would never reach the DOM.
+    pending_cookie_url: str = ""
 
     def navigate(self, page_name: str, stock_symbol: Optional[str] = None) -> None:
         if self.current_user is None and page_name not in ("home",):
@@ -152,7 +156,7 @@ class RootComponent(rio.Component):
         token = create_session(user)
         url = cookie_url_for(self.session, token)
         if url:
-            self._pending_cookie_url = url
+            self.pending_cookie_url = url
 
     def _handle_quick_demo(self) -> None:
         """Signs in the shared demo account, only when demo mode is enabled.
@@ -212,7 +216,7 @@ class RootComponent(rio.Component):
         self.auth_modal_initial_tab = current("auth_modal_initial_tab", "signin") or "signin"
         self.initial_page = current("initial_page", "home") or "home"
         self.initial_stock = current("initial_stock")
-        self._pending_cookie_url = current("_pending_cookie_url", "") or ""
+        self.pending_cookie_url = current("pending_cookie_url", "") or ""
 
         # The URL decides which view renders. Reading it here (not in `build`)
         # keeps the state stable for the whole build.
@@ -647,9 +651,9 @@ class RootComponent(rio.Component):
         # `rio.Spacer` grows on both axes by default, which would steal half the
         # frame height from the scroll container. An empty column takes no space.
         cookie_setter: rio.Component = rio.Column(min_height=0.0, grow_x=True)
-        if self._pending_cookie_url:
+        if self.pending_cookie_url:
             cookie_setter = rio.Html(
-                f'<img src="{self._pending_cookie_url}" alt="" '
+                f'<img src="{self.pending_cookie_url}" alt="" '
                 'width="1" height="1" style="position:absolute;opacity:0;pointer-events:none" />'
             )
 
