@@ -1,43 +1,53 @@
+"""Application theme.
+
+One accent hue (teal), a single surface ramp, and generous corner radii. The
+previous palette mixed electric blue, indigo, emerald, amber and rose at equal
+weight, which made every screen read as a dashboard template rather than a
+product.
+"""
+
+from __future__ import annotations
+
 import rio
 
 
 def create_dark_theme() -> rio.Theme:
-    """Creates a custom dark financial-terminal theme for Rio."""
+    """Dark theme: a near-black canvas with a single teal accent."""
     return rio.Theme.from_colors(
         mode="dark",
-        primary_color=rio.Color.from_hex("#3B82F6"),     # Electric Blue
-        secondary_color=rio.Color.from_hex("#6366F1"),   # Indigo
-        background_color=rio.Color.from_hex("#090D16"),  # Deep Obsidian Canvas
-        neutral_color=rio.Color.from_hex("#111827"),     # Card Surface
-        hud_color=rio.Color.from_hex("#1E293B"),         # Elevated Container / Border
-        success_color=rio.Color.from_hex("#10B981"),     # Emerald Green
-        warning_color=rio.Color.from_hex("#F59E0B"),     # Amber
-        danger_color=rio.Color.from_hex("#F43F5E"),      # Rose Red
-        text_color=rio.Color.from_hex("#F8FAFC"),        # Light Slate text
-        corner_radius_small=0.4,
-        corner_radius_medium=0.6,
-        corner_radius_large=0.8,
+        primary_color=rio.Color.from_hex("#2DD4BF"),      # Teal 400 — the one accent
+        secondary_color=rio.Color.from_hex("#5EEAD4"),    # Teal 300
+        background_color=rio.Color.from_hex("#080B11"),   # Near-black canvas
+        neutral_color=rio.Color.from_hex("#111721"),      # Card surface
+        hud_color=rio.Color.from_hex("#1B2431"),          # Elevated / border
+        success_color=rio.Color.from_hex("#34D399"),      # Emerald
+        warning_color=rio.Color.from_hex("#FBBF24"),      # Amber
+        danger_color=rio.Color.from_hex("#FB7185"),       # Rose
+        text_color=rio.Color.from_hex("#E8EEF6"),         # Off-white
+        corner_radius_small=0.5,
+        corner_radius_medium=0.9,
+        corner_radius_large=1.4,
         font=rio.Font.ROBOTO,
         monospace_font=rio.Font.ROBOTO_MONO,
     )
 
 
 def create_light_theme() -> rio.Theme:
-    """Creates a sleek, high-contrast light theme for Rio."""
+    """Light theme: a warm off-white canvas with the same teal accent."""
     return rio.Theme.from_colors(
         mode="light",
-        primary_color=rio.Color.from_hex("#2563EB"),     # Vivid Blue
-        secondary_color=rio.Color.from_hex("#4F46E5"),   # Indigo
-        background_color=rio.Color.from_hex("#F1F5F9"),  # Soft Cool Slate Canvas
-        neutral_color=rio.Color.from_hex("#FFFFFF"),     # Pure White Cards
-        hud_color=rio.Color.from_hex("#E2E8F0"),         # Light Gray Elevated Container
-        success_color=rio.Color.from_hex("#059669"),     # Rich Emerald
-        warning_color=rio.Color.from_hex("#D97706"),     # Warm Amber
-        danger_color=rio.Color.from_hex("#E11D48"),      # Crisp Red
-        text_color=rio.Color.from_hex("#0F172A"),        # Deep Charcoal Text
-        corner_radius_small=0.4,
-        corner_radius_medium=0.6,
-        corner_radius_large=0.8,
+        primary_color=rio.Color.from_hex("#0D9488"),      # Teal 600
+        secondary_color=rio.Color.from_hex("#14B8A6"),    # Teal 500
+        background_color=rio.Color.from_hex("#F7F9FB"),   # Warm off-white
+        neutral_color=rio.Color.from_hex("#FFFFFF"),      # Card surface
+        hud_color=rio.Color.from_hex("#E6EBF1"),          # Elevated / border
+        success_color=rio.Color.from_hex("#059669"),
+        warning_color=rio.Color.from_hex("#D97706"),
+        danger_color=rio.Color.from_hex("#E11D48"),
+        text_color=rio.Color.from_hex("#0C1420"),
+        corner_radius_small=0.5,
+        corner_radius_medium=0.9,
+        corner_radius_large=1.4,
         font=rio.Font.ROBOTO,
         monospace_font=rio.Font.ROBOTO_MONO,
     )
@@ -48,21 +58,27 @@ def create_app_theme() -> tuple[rio.Theme, rio.Theme]:
     return (create_light_theme(), create_dark_theme())
 
 
+# ---------------------------------------------------------------------------
 # Palette tokens for custom fills
-COLOR_BG_DARK = rio.Color.from_hex("#090D16")
-COLOR_SURFACE_CARD = rio.Color.from_hex("#111827")
-COLOR_SURFACE_HOVER = rio.Color.from_hex("#1E293B")
-COLOR_BORDER = rio.Color.from_hex("#334155")
-COLOR_TEXT_PRIMARY = rio.Color.from_hex("#F8FAFC")
-COLOR_TEXT_MUTED = rio.Color.from_hex("#94A3B8")
+# ---------------------------------------------------------------------------
+COLOR_BG_DARK = rio.Color.from_hex("#080B11")
+COLOR_SURFACE_CARD = rio.Color.from_hex("#111721")
+COLOR_SURFACE_HOVER = rio.Color.from_hex("#1B2431")
+COLOR_BORDER = rio.Color.from_hex("#243040")
+COLOR_TEXT_PRIMARY = rio.Color.from_hex("#E8EEF6")
+COLOR_TEXT_MUTED = rio.Color.from_hex("#93A2B8")
 COLOR_TEXT_DIM = rio.Color.from_hex("#64748B")
 
-# Bullish / Bearish Color Tokens
-COLOR_UP_STRONG = rio.Color.from_hex("#10B981")    # Emerald
-COLOR_UP_LIGHT = rio.Color.from_hex("#34D399")
-COLOR_DOWN_STRONG = rio.Color.from_hex("#F43F5E")  # Rose Red
-COLOR_DOWN_LIGHT = rio.Color.from_hex("#FB7185")
-COLOR_NEUTRAL = rio.Color.from_hex("#94A3B8")      # Slate
+# The single accent, used for emphasis rather than decoration.
+COLOR_ACCENT = rio.Color.from_hex("#2DD4BF")
+COLOR_ACCENT_SOFT = rio.Color.from_hex("#134E4A")
+
+# Bullish / Bearish tokens
+COLOR_UP_STRONG = rio.Color.from_hex("#34D399")    # Emerald
+COLOR_UP_LIGHT = rio.Color.from_hex("#6EE7B7")
+COLOR_DOWN_STRONG = rio.Color.from_hex("#FB7185")  # Rose
+COLOR_DOWN_LIGHT = rio.Color.from_hex("#FDA4AF")
+COLOR_NEUTRAL = rio.Color.from_hex("#93A2B8")      # Slate
 
 
 def get_change_color(percentage_change: float) -> rio.Color:

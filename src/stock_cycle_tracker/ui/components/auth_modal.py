@@ -98,7 +98,7 @@ class AuthModal(rio.Component):
         from the form. The demo account is now created with a random password
         that is never stored, and this button is the only way in.
         """
-        from stock_cycle_tracker.ui.app import demo_login_enabled
+        from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
 
         if not demo_login_enabled():
             self.error_message = "Demo login is disabled on this deployment."

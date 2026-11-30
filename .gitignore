@@ -58,3 +58,13 @@ resources/
 
 # ─── Logs ─────────────────────────────────────────────────
 *.log
+
+# ─── Agent skill folders (local tooling, not app code) ────
+.agents/
+.claude/
+.opencode/
+.gemini/
+
+# ─── Local scratch ────────────────────────────────────────
+*.db
+

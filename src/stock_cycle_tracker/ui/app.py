@@ -10,6 +10,7 @@ import rio
 
 from stock_cycle_tracker.domain.user import User
 from stock_cycle_tracker.ui.components.auth_modal import AuthModal
+from stock_cycle_tracker.ui.demo_flag import demo_login_enabled as _demo_login_enabled
 from stock_cycle_tracker.ui.session_auth import (
     cookie_url_for,
     create_session,
@@ -19,6 +20,7 @@ from stock_cycle_tracker.ui.session_auth import (
 )
 from stock_cycle_tracker.ui.state import ServiceContainer
 from stock_cycle_tracker.ui.theme import (
+    COLOR_ACCENT,
     COLOR_BG_DARK,
     COLOR_BORDER,
     COLOR_SURFACE_CARD,
@@ -45,7 +47,42 @@ def demo_login_enabled() -> bool:
     Demo login is off by default so a production deployment never ships a
     working back door.
     """
-    return os.environ.get("ENABLE_DEMO_LOGIN", "").strip() == "1"
+    return _demo_login_enabled()
+
+
+# The URL each in-app page lives at. `stock_detail` is special-cased because its
+# URL carries the symbol.
+_PAGE_URLS = {
+    "home": "/",
+    "dashboard": "/dashboard",
+    "manage_cycles": "/cycles",
+    "excel": "/excel",
+    "alerts": "/alerts",
+}
+
+
+def _url_for(page_name: str, stock_symbol: Optional[str] = None) -> str:
+    """The URL for an in-app page."""
+    if page_name == "stock_detail":
+        return f"/chart/{stock_symbol}" if stock_symbol else "/dashboard"
+    return _PAGE_URLS.get(page_name, "/dashboard")
+
+
+def _page_for_url(path: str) -> tuple[str, Optional[str]]:
+    """Resolve a URL path to `(page_name, stock_symbol)`.
+
+    The URL is the single source of truth for which view renders, so a reload,
+    a bookmark and a link all land in the same place.
+    """
+    parts = [p for p in path.split("/") if p]
+    if not parts:
+        return "home", None
+    head = parts[0]
+    if head == "chart" and len(parts) > 1:
+        return "stock_detail", parts[1].upper()
+    if head in ("dashboard", "cycles", "excel", "alerts"):
+        return {"cycles": "manage_cycles"}.get(head, head), None
+    return "home", None
 
 
 class RootComponent(rio.Component):
@@ -75,6 +112,9 @@ class RootComponent(rio.Component):
         self.active_page = page_name
         self.selected_stock = stock_symbol
         self.is_mobile_menu_open = False
+        # Push the real URL so the address bar, Back/Forward and "Open in new
+        # tab" all agree with what is on screen.
+        self.session.navigate_to(_url_for(page_name, stock_symbol))
 
     def _toggle_mobile_menu(self) -> None:
         self.is_mobile_menu_open = not self.is_mobile_menu_open
@@ -165,7 +205,6 @@ class RootComponent(rio.Component):
         # Assign every field explicitly. A property that is never assigned keeps
         # raising AttributeError, which would crash the first build.
         self.current_user = restored
-        self.active_page = current("active_page", "home") or "home"
         self.selected_stock = current("selected_stock")
         self.is_mobile_menu_open = bool(current("is_mobile_menu_open", False))
         self.is_dark_mode = bool(current("is_dark_mode", True))
@@ -175,15 +214,16 @@ class RootComponent(rio.Component):
         self.initial_stock = current("initial_stock")
         self._pending_cookie_url = current("_pending_cookie_url", "") or ""
 
+        # The URL decides which view renders. Reading it here (not in `build`)
+        # keeps the state stable for the whole build.
+        url_page, url_stock = _page_for_url(self.session.active_page_url.path)
+        self.active_page = url_page
+        if url_stock:
+            self.selected_stock = url_stock
+
         # A signed-in visitor landing on "/" goes straight to the dashboard.
         if restored is not None and self.active_page == "home":
             self.active_page = "dashboard"
-
-        # Honour the page the URL asked for (set by the page wrappers).
-        if self.initial_page != "home" and restored is not None:
-            self.active_page = self.initial_page
-            if self.initial_stock:
-                self.selected_stock = self.initial_stock
 
     def _build_nav_button(self, label: str, icon: str, page_name: str, is_mobile: bool = False) -> rio.Component:
         is_active = self.active_page == page_name
@@ -199,7 +239,10 @@ class RootComponent(rio.Component):
         )
 
     def build(self) -> rio.Component:
-        is_mobile = self.session.window_width < 60.0
+        # The desktop nav needs ~1100px for the brand, four nav buttons, the user
+        # widget and the theme toggle. Below that the compact layout is used, so
+        # the navbar cannot force the page wider than the viewport.
+        is_mobile = self.session.window_width < 72.0
 
         # NOTE: build() must not mutate component state. Assigning to
         # `self.active_page` here marks the component dirty, which schedules
@@ -218,7 +261,7 @@ class RootComponent(rio.Component):
         else:
             brand_icon_component = rio.Icon(
                 "material/candlestick-chart",
-                fill=rio.Color.from_hex("#3B82F6"),
+                fill=COLOR_ACCENT,
                 min_width=1.6 if is_mobile else 2.0,
                 min_height=1.6 if is_mobile else 2.0,
             )
@@ -232,7 +275,7 @@ class RootComponent(rio.Component):
                     rio.Icon(av.icon, fill=rio.Color.from_hex(av.color_hex), min_width=1.3, min_height=1.3),
                     rio.Column(
                         rio.Text(self.current_user.display_name, font_weight="bold", font_size=0.82),
-                        rio.Text(f"{av.name}", font_size=0.65, fill=rio.Color.from_hex("#10B981")),
+                        rio.Text(f"{av.name}", font_size=0.65, fill=COLOR_TEXT_MUTED),
                         spacing=0.01,
                     ),
                     rio.Button(
@@ -255,28 +298,37 @@ class RootComponent(rio.Component):
                 grow_x=False,
             )
         else:
-            user_widget = rio.Row(
-                rio.Button(
-                    "Sign In",
-                    icon="material/login",
-                    shape="rounded",
-                    style="minor",
-                    color="neutral",
-                    min_height=2.0,
-                    on_press=self._open_signin,
-                ),
-                rio.Button(
-                    "Create Account",
-                    icon="material/person-add",
-                    shape="rounded",
-                    style="major",
-                    color="primary",
-                    min_height=2.0,
-                    on_press=self._open_signup,
-                ),
-                spacing=0.2,
-                align_y=0.5,
+            # On a phone the two auth buttons stack, so the navbar cannot force
+            # the page wider than the viewport.
+            sign_in_btn = rio.Button(
+                "Sign In",
+                icon="material/login",
+                shape="rounded",
+                style="minor",
+                color="neutral",
+                min_height=2.0,
+                grow_x=is_mobile,
+                on_press=self._open_signin,
             )
+            sign_up_btn = rio.Button(
+                "Create Account",
+                icon="material/person-add",
+                shape="rounded",
+                style="major",
+                color="primary",
+                min_height=2.0,
+                grow_x=is_mobile,
+                on_press=self._open_signup,
+            )
+            if is_mobile:
+                user_widget = rio.Column(sign_in_btn, sign_up_btn, spacing=0.2, grow_x=True)
+            else:
+                user_widget = rio.Row(
+                    sign_in_btn,
+                    sign_up_btn,
+                    spacing=0.2,
+                    align_y=0.5,
+                )
 
         # Responsive Navbar Header
         header_content: rio.Component
@@ -291,18 +343,18 @@ class RootComponent(rio.Component):
                                 "CYCLE TRACKER",
                                 font_weight="bold",
                                 font_size=0.92,
-                            ),
-                            rio.Text(
-                                "Stock Cycle Tracker",
-                                font_size=0.64,
-                                fill=COLOR_TEXT_MUTED,
+                                overflow="wrap",
+                                min_width=0,
                             ),
                             spacing=0.01,
+                            grow_x=True,
+                            min_width=0,
                         ),
                         spacing=0.25,
                         align_y=0.5,
                         align_x=0.0,
-                        grow_x=False,
+                        grow_x=True,
+                        min_width=0,
                     ),
                     rio.Spacer(),
                     rio.IconButton(
@@ -332,7 +384,7 @@ class RootComponent(rio.Component):
                             rio.Icon(av.icon, fill=rio.Color.from_hex(av.color_hex), min_width=1.3, min_height=1.3),
                             rio.Column(
                                 rio.Text(self.current_user.display_name, font_weight="bold", font_size=0.82),
-                                rio.Text(f"{av.name}", font_size=0.65, fill=rio.Color.from_hex("#10B981")),
+                                rio.Text(f"{av.name}", font_size=0.65, fill=COLOR_TEXT_MUTED),
                                 spacing=0.01,
                             ),
                             rio.Spacer(),
@@ -391,22 +443,16 @@ class RootComponent(rio.Component):
                         grow_x=False,
                     ),
                     rio.Spacer(),
+                    # Only the theme toggle and one auth action fit at 375px.
+                    # "Create an account" is the hero's primary action, so the
+                    # navbar keeps just "Sign in".
                     rio.Button(
-                        "Sign In",
+                        "Sign in",
                         shape="rounded",
                         style="plain-text",
                         color="neutral",
                         min_height=1.8,
                         on_press=self._open_signin,
-                    ),
-                    rio.Button(
-                        "Join",
-                        icon="material/person-add",
-                        shape="rounded",
-                        style="major",
-                        color="primary",
-                        min_height=1.8,
-                        on_press=self._open_signup,
                     ),
                     rio.IconButton(
                         icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
@@ -448,8 +494,8 @@ class RootComponent(rio.Component):
                     rio.Spacer(),
                     rio.Row(
                         self._build_nav_button("Dashboard", "material/dashboard", "dashboard"),
-                        self._build_nav_button("Manage Cycles", "material/calendar-month", "manage_cycles"),
-                        self._build_nav_button("Excel Ingestion", "material/table-view", "excel"),
+                        self._build_nav_button("Cycles", "material/calendar-month", "manage_cycles"),
+                        self._build_nav_button("Excel", "material/table-view", "excel"),
                         self._build_nav_button("Alerts", "material/notifications", "alerts"),
                         spacing=0.25,
                         align_y=0.5,
@@ -598,7 +644,9 @@ class RootComponent(rio.Component):
         # `rio.Image` treats its argument as an asset path and rejects a
         # `/rio/cookies/...` URL, so the cookie is set with a plain HTML image
         # via `rio.Html`.
-        cookie_setter: rio.Component = rio.Spacer()
+        # `rio.Spacer` grows on both axes by default, which would steal half the
+        # frame height from the scroll container. An empty column takes no space.
+        cookie_setter: rio.Component = rio.Column(min_height=0.0, grow_x=True)
         if self._pending_cookie_url:
             cookie_setter = rio.Html(
                 f'<img src="{self._pending_cookie_url}" alt="" '
@@ -626,6 +674,12 @@ class RootComponent(rio.Component):
             spacing=0.15,
             grow_x=True,
             grow_y=True,
+            # `align_y` keeps the frame at its natural height instead of
+            # spreading the leftover viewport height between the navbar and the
+            # content. A `ScrollContainer` here would also add its scrollbar
+            # width on top of the allotted width, which overflowed a 375px
+            # phone by 4px.
+            align_y=0.0,
         )
 
 def build_app(db_path: Optional[str] = None) -> rio.App:
