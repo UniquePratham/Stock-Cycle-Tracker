@@ -10,6 +10,7 @@ import rio
 
 from stock_cycle_tracker.domain.models import CycleAnalysis, PriceType
 from stock_cycle_tracker.ui.state import ServiceContainer
+from stock_cycle_tracker.ui.design import stat_tile
 from stock_cycle_tracker.ui.theme import (
     COLOR_BORDER,
     COLOR_DOWN_STRONG,
@@ -17,6 +18,7 @@ from stock_cycle_tracker.ui.theme import (
     COLOR_SURFACE_HOVER,
     COLOR_TEXT_DIM,
     COLOR_TEXT_MUTED,
+    COLOR_TEXT_PRIMARY,
     COLOR_UP_STRONG,
     get_bucket_color,
     get_change_color,
@@ -302,75 +304,32 @@ class DashboardView(rio.Component):
                 )
             )
 
-        # KPI Metric Cards
+        # KPI Metric Cards — built from the shared stat tile so the hover
+        # treatment and tabular figures match the rest of the app.
         metric_cards: list[rio.Component] = [
-            # Card 1: Tracked Stocks
-            rio.Card(
-                rio.Column(
-                    rio.Row(
-                        rio.Text("Tracked Stocks", font_size=0.85 if is_mobile else 0.95, font_weight="bold", fill=COLOR_TEXT_MUTED),
-                        rio.Spacer(),
-                        rio.Icon("material/domain", fill=rio.Color.from_hex("#3B82F6"), min_width=1.3 if is_mobile else 1.6, min_height=1.3 if is_mobile else 1.6),
-                        align_y=0.5,
-                    ),
-                    rio.Text(str(total_stocks), font_size=1.6 if is_mobile else 2.1, font_weight="bold"),
-                    spacing=0.08,
-                    margin=0.6 if is_mobile else 0.8,
-                ),
-                corner_radius=0.5,
-                color="neutral",
-                grow_x=True,
+            stat_tile(
+                "Tracked Stocks",
+                str(total_stocks),
+                icon="material/domain",
+                accent=COLOR_TEXT_PRIMARY,
             ),
-            # Card 2: Active Cycles
-            rio.Card(
-                rio.Column(
-                    rio.Row(
-                        rio.Text("Active Cycles", font_size=0.85 if is_mobile else 0.95, font_weight="bold", fill=COLOR_TEXT_MUTED),
-                        rio.Spacer(),
-                        rio.Icon("material/autorenew", fill=rio.Color.from_hex("#8B5CF6"), min_width=1.3 if is_mobile else 1.6, min_height=1.3 if is_mobile else 1.6),
-                        align_y=0.5,
-                    ),
-                    rio.Text(str(total_cycles), font_size=1.6 if is_mobile else 2.1, font_weight="bold"),
-                    spacing=0.08,
-                    margin=0.6 if is_mobile else 0.8,
-                ),
-                corner_radius=0.5,
-                color="neutral",
-                grow_x=True,
+            stat_tile(
+                "Active Cycles",
+                str(total_cycles),
+                icon="material/autorenew",
+                accent=COLOR_TEXT_PRIMARY,
             ),
-            # Card 3: Upside (>= 0%)
-            rio.Card(
-                rio.Column(
-                    rio.Row(
-                        rio.Text("In Upside (≥0%)", font_size=0.85 if is_mobile else 0.95, font_weight="bold", fill=COLOR_TEXT_MUTED),
-                        rio.Spacer(),
-                        rio.Icon("material/trending-up", fill=COLOR_UP_STRONG, min_width=1.3 if is_mobile else 1.6, min_height=1.3 if is_mobile else 1.6),
-                        align_y=0.5,
-                    ),
-                    rio.Text(str(upside_count), font_size=1.6 if is_mobile else 2.1, font_weight="bold", fill=COLOR_UP_STRONG),
-                    spacing=0.08,
-                    margin=0.6 if is_mobile else 0.8,
-                ),
-                corner_radius=0.5,
-                color="neutral",
-                grow_x=True,
+            stat_tile(
+                "In Upside (≥0%)",
+                str(upside_count),
+                icon="material/trending-up",
+                accent=COLOR_UP_STRONG,
             ),
-            # Card 4: Downside (< 0%)
-            rio.Card(
-                rio.Column(
-                    rio.Row(
-                        rio.Text("In Downside (<0%)", font_size=0.85 if is_mobile else 0.95, font_weight="bold", fill=COLOR_TEXT_MUTED),
-                        rio.Spacer(),
-                        rio.Icon("material/trending-down", fill=COLOR_DOWN_STRONG, min_width=1.3 if is_mobile else 1.6, min_height=1.3 if is_mobile else 1.6),
-                        align_y=0.5,
-                    ),
-                    rio.Text(str(downside_count), font_size=1.6 if is_mobile else 2.1, font_weight="bold", fill=COLOR_DOWN_STRONG),
-                    spacing=0.08,
-                    margin=0.6 if is_mobile else 0.8,
-                ),
-                corner_radius=0.5,
-                color="neutral",
-                grow_x=True,
+            stat_tile(
+                "In Downside (<0%)",
+                str(downside_count),
+                icon="material/trending-down",
+                accent=COLOR_DOWN_STRONG,
             ),
         ]
 
@@ -809,6 +768,9 @@ class DashboardView(rio.Component):
             data_content,
             spacing=0.6 if is_mobile else 0.8,
             grow_x=True,
+            # Without `align_y` Rio spreads the leftover viewport height across
+            # every child, which stretched the stat tiles and the toolbar.
+            align_y=0.0,
         )
 
         components: list[rio.Component] = [page_layout]

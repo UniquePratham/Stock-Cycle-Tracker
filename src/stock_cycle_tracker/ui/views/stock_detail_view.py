@@ -665,11 +665,14 @@ class StockDetailView(rio.Component):
                 align_y=0.5,
                 grow_x=True,
             ),
-            cycle_switcher_card if cycle_switcher_card else rio.Spacer(),
+            cycle_switcher_card if cycle_switcher_card else rio.Column(min_height=0.0, grow_x=True),
             stats_layout,
             chart_card,
             *breakdown_rows,
             spacing=0.6 if is_mobile else 0.8,
             grow_x=True,
             margin_bottom=1.5,
+            # Without `align_y` Rio spreads the leftover viewport height across
+            # every child, which opened a dead band under the header.
+            align_y=0.0,
         )

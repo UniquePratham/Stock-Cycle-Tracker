@@ -16,9 +16,4 @@ class ChartPage(rio.Component):
     symbol: str = ""
 
     def build(self) -> rio.Component:
-        from stock_cycle_tracker.ui.app import RootComponent
-
-        return RootComponent(
-            initial_page="stock_detail",
-            initial_stock=self.symbol.upper() if self.symbol else None,
-        )
+        return rio.PageView()

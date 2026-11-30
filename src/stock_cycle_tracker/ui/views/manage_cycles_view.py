@@ -210,10 +210,30 @@ class ManageCyclesView(rio.Component):
                 stocks_map[stock.id] = (stock, [])
             stocks_map[stock.id][1].append(cycle)
 
+        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
+        # is given a width. `window_width` is in font-height units, so it is
+        # converted to pixels before being used as a width.
+        px_per_unit = self.session.pixels_per_font_height or 16.0
+        viewport_px = self.session.window_width * px_per_unit
+        # Leave room for the page margins and the card padding on both sides.
+        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+
         # Page Header
         header = rio.Column(
-            rio.Text("Manage Stocks & Research Cycles", font_size=1.3 if is_mobile else 1.8, font_weight="bold"),
-            rio.Text("Add new research anchor dates, quick '+' cycle additions, or manage active tracked cycles", font_size=0.78 if is_mobile else 0.95, fill=COLOR_TEXT_MUTED),
+            rio.Text(
+                "Manage Stocks & Research Cycles",
+                font_size=1.3 if is_mobile else 1.8,
+                font_weight="bold",
+                overflow="wrap",
+                min_width=content_width,
+            ),
+            rio.Text(
+                "Add new research anchor dates, quick '+' cycle additions, or manage active tracked cycles",
+                font_size=0.78 if is_mobile else 0.95,
+                fill=COLOR_TEXT_MUTED,
+                overflow="wrap",
+                min_width=content_width,
+            ),
             spacing=0.08,
             margin_x=0.4 if is_mobile else 1.2,
             margin_top=0.2,
@@ -274,15 +294,28 @@ class ManageCyclesView(rio.Component):
                 min_height=1.3 if is_mobile else 1.6,
             ),
             rio.Column(
-                rio.Text("Add New Stock or Research Cycle", font_size=1.0 if is_mobile else 1.2, font_weight="bold"),
-                rio.Text("Type a stock symbol or company name with live suggestions dropdown", font_size=0.75 if is_mobile else 0.85, fill=COLOR_TEXT_MUTED),
+                rio.Text(
+                    "Add New Stock or Research Cycle",
+                    font_size=1.0 if is_mobile else 1.2,
+                    font_weight="bold",
+                    overflow="wrap",
+                    min_width=content_width - 2.0,
+                ),
+                rio.Text(
+                    "Type a stock symbol or company name with live suggestions dropdown",
+                    font_size=0.75 if is_mobile else 0.85,
+                    fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=content_width - 2.0,
+                ),
                 spacing=0.02,
                 align_x=0.0,
+                grow_x=True,
             ),
             spacing=0.4 if is_mobile else 0.5,
             align_y=0.5,
             align_x=0.0,
-            grow_x=False,
+            grow_x=True,
         )
 
         # Main Input Form with Debounced Stock Autocomplete
@@ -376,6 +409,8 @@ class ManageCyclesView(rio.Component):
                 "Tracked stocks and cycles",
                 font_size=1.1 if is_mobile else 1.35,
                 font_weight="bold",
+                overflow="wrap",
+                min_width=content_width,
                 margin_x=0.4 if is_mobile else 1.2,
                 margin_top=0.4,
             )
@@ -386,7 +421,13 @@ class ManageCyclesView(rio.Component):
                 rio.Card(
                     rio.Column(
                         rio.Icon("material/inbox", min_width=2.4, min_height=2.4, fill=COLOR_TEXT_DIM),
-                        rio.Text("No stocks currently tracked. Use the form above to add one.", font_size=0.9 if is_mobile else 1.05, fill=COLOR_TEXT_MUTED),
+                        rio.Text(
+                            "No stocks currently tracked. Use the form above to add one.",
+                            font_size=0.9 if is_mobile else 1.05,
+                            fill=COLOR_TEXT_MUTED,
+                            overflow="wrap",
+                            min_width=content_width - 2.0,
+                        ),
                         spacing=0.4,
                         align_x=0.5,
                         align_y=0.5,
