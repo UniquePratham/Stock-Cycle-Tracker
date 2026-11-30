@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import Optional
@@ -12,11 +13,13 @@ from stock_cycle_tracker.domain.user import User
 from stock_cycle_tracker.ui.components.auth_modal import AuthModal
 from stock_cycle_tracker.ui.demo_flag import demo_login_enabled as _demo_login_enabled
 from stock_cycle_tracker.ui.session_auth import (
-    cookie_url_for,
+    SessionCookie,
+    clear_session_token,
     create_session,
     current_user,
     destroy_session,
     session_token,
+    store_session_token,
 )
 from stock_cycle_tracker.ui.state import ServiceContainer
 from stock_cycle_tracker.ui.theme import (
@@ -96,19 +99,6 @@ class RootComponent(rio.Component):
     is_auth_modal_open: bool = False
     auth_modal_initial_tab: str = "signin"
 
-    # Set by the URL page wrappers so a direct visit to /dashboard or
-    # /chart/RELIANCE lands on the right view.
-    initial_page: str = "home"
-    initial_stock: Optional[str] = None
-
-    # One-shot URL that sets the httponly session cookie. Rendered as a hidden
-    # image so the browser fetches it (applying Set-Cookie) without navigating.
-    #
-    # The name must not start with an underscore: Rio only treats public
-    # attributes as observables, so a `_pending_cookie_url` assignment would
-    # never schedule a rebuild and the image would never reach the DOM.
-    pending_cookie_url: str = ""
-
     def navigate(self, page_name: str, stock_symbol: Optional[str] = None) -> None:
         if self.current_user is None and page_name not in ("home",):
             self._open_signin()
@@ -149,14 +139,14 @@ class RootComponent(rio.Component):
         # new tab. The cookie holds an opaque token; the server keeps only its
         # hash.
         #
-        # The cookie is set by loading a one-shot URL. It must not be navigated
-        # to from inside build(), or the page reloads in a loop — so it is
-        # opened in a hidden way: the URL is fetched by the browser as a
-        # subresource, which still applies the Set-Cookie header.
-        token = create_session(user)
-        url = cookie_url_for(self.session, token)
-        if url:
-            self.pending_cookie_url = url
+        # A failure here must not be silent: the user would appear signed in and
+        # then lose the session on the next request with no clue why. Log it and
+        # keep the in-memory login, which is still usable for this connection.
+        try:
+            token = create_session(user)
+            store_session_token(self.session, token)
+        except Exception:
+            logging.exception("Could not create a session cookie for %s", user.username)
 
     def _handle_quick_demo(self) -> None:
         """Signs in the shared demo account, only when demo mode is enabled.
@@ -178,6 +168,7 @@ class RootComponent(rio.Component):
         # Delete the server-side session so the cookie stops working, then clear
         # the in-memory user.
         destroy_session(session_token(self.session))
+        clear_session_token(self.session)
         self.current_user = None
         self.active_page = "home"
         self.selected_stock = None
@@ -214,9 +205,6 @@ class RootComponent(rio.Component):
         self.is_dark_mode = bool(current("is_dark_mode", True))
         self.is_auth_modal_open = bool(current("is_auth_modal_open", False))
         self.auth_modal_initial_tab = current("auth_modal_initial_tab", "signin") or "signin"
-        self.initial_page = current("initial_page", "home") or "home"
-        self.initial_stock = current("initial_stock")
-        self.pending_cookie_url = current("pending_cookie_url", "") or ""
 
         # The URL decides which view renders. Reading it here (not in `build`)
         # keeps the state stable for the whole build.
@@ -641,22 +629,6 @@ class RootComponent(rio.Component):
         # For the homepage, overlay navbar on top of the full-bleed background
         is_homepage = self.current_user is None or self.active_page == "home"
 
-        # A hidden 1px image whose src is the one-shot cookie URL. The browser
-        # fetches it as a subresource, which applies the Set-Cookie header
-        # without navigating away from the page.
-        #
-        # `rio.Image` treats its argument as an asset path and rejects a
-        # `/rio/cookies/...` URL, so the cookie is set with a plain HTML image
-        # via `rio.Html`.
-        # `rio.Spacer` grows on both axes by default, which would steal half the
-        # frame height from the scroll container. An empty column takes no space.
-        cookie_setter: rio.Component = rio.Column(min_height=0.0, grow_x=True)
-        if self.pending_cookie_url:
-            cookie_setter = rio.Html(
-                f'<img src="{self.pending_cookie_url}" alt="" '
-                'width="1" height="1" style="position:absolute;opacity:0;pointer-events:none" />'
-            )
-
         if is_homepage:
             return rio.Stack(
                 view_content,
@@ -666,7 +638,6 @@ class RootComponent(rio.Component):
                     grow_x=True,
                     grow_y=True,
                 ),
-                cookie_setter,
                 grow_x=True,
                 grow_y=True,
             )
@@ -674,7 +645,6 @@ class RootComponent(rio.Component):
         return rio.Column(
             nav_header,
             view_content,
-            cookie_setter,
             spacing=0.15,
             grow_x=True,
             grow_y=True,
@@ -702,4 +672,7 @@ def build_app(db_path: Optional[str] = None) -> rio.App:
         assets_dir=ASSETS_DIR,
         icon=FAVICON_PATH if FAVICON_PATH.exists() else None,
         pages=pages_dir,
+        # Attaching the settings here is what makes Rio load the httponly
+        # session cookie on every connection and write it back when it changes.
+        default_attachments=[SessionCookie()],
     )

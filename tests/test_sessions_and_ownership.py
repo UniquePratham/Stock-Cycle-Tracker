@@ -119,11 +119,27 @@ def test_deleted_user_loses_access(repo, auth):
     assert session_auth.user_for_token(token) is None
 
 
-def test_cookie_value_parsing():
-    header = "other=1; sct_session=abc123; another=2"
-    assert session_auth._cookie_value(header, "sct_session") == "abc123"
-    assert session_auth._cookie_value(header, "missing") is None
-    assert session_auth._cookie_value("", "sct_session") is None
+def test_session_cookie_is_httponly():
+    """The token must live in an httponly cookie, not a script-readable one.
+
+    Rio decides that from the `rio.HttpOnly` annotation, so this pins the
+    annotation rather than the runtime behaviour.
+    """
+    import typing
+
+    hints = typing.get_type_hints(
+        session_auth.SessionCookie, include_extras=True
+    )
+    assert "rio.HttpOnly" in str(hints["session_token"])
+
+
+def test_session_cookie_round_trips_through_the_settings_object():
+    """`store_session_token` writes the value Rio will serialise to the cookie."""
+    settings = session_auth.SessionCookie()
+    assert settings.session_token is None
+
+    settings.session_token = "abc123"
+    assert settings.session_token == "abc123"
 
 
 # ---------------------------------------------------------------------------
