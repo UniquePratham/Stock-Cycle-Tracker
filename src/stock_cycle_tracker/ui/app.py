@@ -345,7 +345,10 @@ class RootComponent(rio.Component):
                         spacing=0.25,
                         align_y=0.5,
                         align_x=0.0,
-                        grow_x=True,
+                        # The brand sizes to its content. Growing it here made
+                        # the row claim half the navbar, which widened the whole
+                        # page on a phone.
+                        grow_x=False,
                         min_width=0,
                     ),
                     rio.Spacer(),

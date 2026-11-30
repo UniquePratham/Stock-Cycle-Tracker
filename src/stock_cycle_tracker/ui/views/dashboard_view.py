@@ -753,11 +753,19 @@ class DashboardView(rio.Component):
                 )
                 table_rows.append(row_card)
 
-            data_content = rio.Column(
-                *table_rows,
-                spacing=0.3,
-                margin_x=1.2,
-                margin_bottom=1.5,
+            # The table has ten fixed-width columns that total more than a
+            # 1280px viewport. Scrolling it horizontally keeps the page itself
+            # from widening, which is what a wide data table should do.
+            data_content = rio.ScrollContainer(
+                rio.Column(
+                    *table_rows,
+                    spacing=0.3,
+                    margin_x=1.2,
+                    margin_bottom=1.5,
+                    grow_x=True,
+                ),
+                scroll_x="auto",
+                scroll_y="never",
                 grow_x=True,
             )
 

@@ -71,6 +71,13 @@ class StockDetailView(rio.Component):
         is_portrait = self.session.window_height > self.session.window_width
         is_dark_mode = not getattr(self.session.theme, "is_light_theme", False)
 
+        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
+        # is given a width. `window_width` is in font-height units, so it is
+        # converted to pixels before being used as a width.
+        px_per_unit = self.session.pixels_per_font_height or 16.0
+        viewport_px = self.session.window_width * px_per_unit
+        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+
         # Map selected timeframe to lookback days
         timeframe_days_map = {
             "1M": 30,
@@ -204,7 +211,13 @@ class StockDetailView(rio.Component):
                     align_x=0.0,
                     grow_x=False,
                 ),
-                rio.Text(f"{stock.company_name} — {len(cycles)} Cycle(s)", font_size=0.75, fill=COLOR_TEXT_MUTED),
+                rio.Text(
+                    f"{stock.company_name} — {len(cycles)} Cycle(s)",
+                    font_size=0.75,
+                    fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=content_width,
+                ),
                 spacing=0.25,
                 grow_x=True,
             )
@@ -227,9 +240,19 @@ class StockDetailView(rio.Component):
                         align_x=0.0,
                         grow_x=False,
                     ),
-                    rio.Text(f"{stock.company_name} — {len(cycles)} Research Cycle(s) Tracked", font_size=0.85, fill=COLOR_TEXT_MUTED),
+                    rio.Text(
+                        f"{stock.company_name} — {len(cycles)} Research Cycle(s) Tracked",
+                        font_size=0.85,
+                        fill=COLOR_TEXT_MUTED,
+                        overflow="wrap",
+                        # The header is a Row of [button, name, spacer, price
+                        # card], so the name only gets what the other three
+                        # leave. Half the content width is a safe share.
+                        min_width=max(8.0, content_width / 2.0),
+                    ),
                     spacing=0.05,
                     align_x=0.0,
+                    grow_x=True,
                 ),
                 rio.Spacer(),
                 rio.Card(
@@ -315,9 +338,12 @@ class StockDetailView(rio.Component):
                             f"Multiple Research Cycles Detected ({len(analyses)} cycles registered)",
                             font_weight="bold",
                             font_size=0.88 if is_mobile else 0.95,
+                            overflow="wrap",
+                            min_width=content_width - 3.0,
                         ),
                         spacing=0.3,
                         align_y=0.5,
+                        grow_x=True,
                     ),
                     rio.FlowContainer(
                         *tab_buttons,

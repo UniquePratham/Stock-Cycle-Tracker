@@ -81,17 +81,28 @@ class AlertsView(rio.Component):
         analyses = container.cycle_service.get_dashboard_analyses()
         triggered_events = container.alert_service.evaluate_analyses(analyses)
 
+        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
+        # is given a width. `window_width` is in font-height units, so it is
+        # converted to pixels before being used as a width.
+        px_per_unit = self.session.pixels_per_font_height or 16.0
+        viewport_px = self.session.window_width * px_per_unit
+        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+
         # Header Title
         header = rio.Column(
             rio.Text(
                 "Cycle Alerts & Threshold Triggers",
                 font_size=1.3 if is_mobile else 1.8,
                 font_weight="bold",
+                overflow="wrap",
+                min_width=content_width,
             ),
             rio.Text(
                 "Configure automated rules triggered by percentage moves relative to reference High or bucket shifts",
                 font_size=0.78 if is_mobile else 0.95,
                 fill=COLOR_TEXT_MUTED,
+                overflow="wrap",
+                min_width=content_width,
             ),
             spacing=0.08,
             margin_x=0.4 if is_mobile else 1.2,
@@ -155,19 +166,24 @@ class AlertsView(rio.Component):
                     "Create Real-Time Alert Rule",
                     font_size=1.0 if is_mobile else 1.2,
                     font_weight="bold",
+                    overflow="wrap",
+                    min_width=content_width - 2.0,
                 ),
                 rio.Text(
                     "Set triggers for percentage moves with debounced stock selection",
                     font_size=0.75 if is_mobile else 0.85,
                     fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=content_width - 2.0,
                 ),
                 spacing=0.02,
                 align_x=0.0,
+                grow_x=True,
             ),
             spacing=0.4 if is_mobile else 0.5,
             align_y=0.5,
             align_x=0.0,
-            grow_x=False,
+            grow_x=True,
         )
 
         # Create Alert Card Form Inputs
