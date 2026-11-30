@@ -5,8 +5,11 @@ JavaScript cannot read. The cookie holds an opaque session token; the server
 keeps only a SHA-256 hash of that token, so a leaked database row cannot be
 replayed as a login.
 
-The previous build kept the user in component state, so a reload or a new tab
-dropped the login. This module is what makes the login survive both.
+The cookie is stored through Rio's `UserSettings` mechanism with the
+`rio.HttpOnly` annotation. That is the supported way to write an httponly cookie
+and it works across Rio versions — the older `url_for_cookies` helper was
+removed in 0.12.5, which silently broke the login on any deployment that
+resolved a newer Rio than the one used locally.
 """
 
 from __future__ import annotations
@@ -20,11 +23,19 @@ import rio
 from stock_cycle_tracker.domain.user import User
 from stock_cycle_tracker.ui.state import ServiceContainer
 
-# Name of the httponly cookie carrying the opaque session token.
-SESSION_COOKIE = "sct_session"
-
 # How long a session stays valid.
 SESSION_TTL_DAYS = 30
+
+
+class SessionCookie(rio.UserSettings):
+    """The httponly cookie that carries the opaque session token.
+
+    Rio serialises this to a cookie the page's JavaScript cannot read, and
+    restores it on the next connection, which is what makes the login survive a
+    reload and a new tab.
+    """
+
+    session_token: rio.HttpOnly[str | None] = None
 
 
 def _hash_token(token: str) -> str:
@@ -37,10 +48,7 @@ def _hash_token(token: str) -> str:
 
 
 def create_session(user: User) -> str:
-    """Creates a session row for `user` and returns the raw token.
-
-    The caller is responsible for putting the token into an httponly cookie.
-    """
+    """Creates a session row for `user` and returns the raw token."""
     container = ServiceContainer.get()
     token = secrets.token_urlsafe(32)
     container.repository.create_session(
@@ -72,23 +80,12 @@ def destroy_session(token: Optional[str]) -> None:
     container.repository.delete_session(_hash_token(token))
 
 
-def _cookie_value(cookie_header: str, name: str) -> Optional[str]:
-    """Extracts one cookie value from a raw `Cookie:` header."""
-    if not cookie_header:
-        return None
-    for part in cookie_header.split(";"):
-        key, _, value = part.strip().partition("=")
-        if key == name:
-            return value or None
-    return None
-
-
 def session_token(session: rio.Session) -> Optional[str]:
-    """Reads the session token out of the request's cookie header."""
-    headers = getattr(session, "http_headers", None)
-    if headers is None:
+    """Reads the session token out of the httponly cookie."""
+    try:
+        return session[SessionCookie].session_token
+    except KeyError:
         return None
-    return _cookie_value(headers.get("cookie", ""), SESSION_COOKIE)
 
 
 def current_user(session: rio.Session) -> Optional[User]:
@@ -100,14 +97,19 @@ def current_user(session: rio.Session) -> Optional[User]:
     return user_for_token(session_token(session))
 
 
-def cookie_url_for(session: rio.Session, token: str) -> Optional[str]:
-    """Returns a URL that sets the session cookie, or None if unavailable.
+def store_session_token(session: rio.Session, token: str) -> None:
+    """Writes the token into the httponly cookie.
 
-    Rio's server exposes `url_for_cookies`, which sets the cookie with
-    `httponly=True`. Visiting the returned URL is what actually stores it.
+    `session.attach` is what tells Rio the settings changed; without it the
+    value stays in memory and never reaches the browser.
     """
-    server = getattr(session, "_app_server", None)
-    url_for_cookies = getattr(server, "url_for_cookies", None)
-    if url_for_cookies is None:
-        return None
-    return url_for_cookies({SESSION_COOKIE: token})
+    settings = session[SessionCookie]
+    settings.session_token = token
+    session.attach(settings)
+
+
+def clear_session_token(session: rio.Session) -> None:
+    """Removes the token from the cookie."""
+    settings = session[SessionCookie]
+    settings.session_token = None
+    session.attach(settings)
