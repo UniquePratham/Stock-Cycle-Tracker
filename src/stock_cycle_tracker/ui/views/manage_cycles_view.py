@@ -216,7 +216,7 @@ class ManageCyclesView(rio.Component):
         px_per_unit = self.session.pixels_per_font_height or 16.0
         viewport_px = self.session.window_width * px_per_unit
         # Leave room for the page margins and the card padding on both sides.
-        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+        content_width = max(12.0, (viewport_px - (96 if is_mobile else 160)) / px_per_unit)
 
         # Page Header
         header = rio.Column(
@@ -324,7 +324,7 @@ class ManageCyclesView(rio.Component):
             form_inputs = rio.Column(
                 StockAutocompleteInput(
                     key="manage_cycles_stock_input_mobile",
-                    label="Stock Symbol / Name (e.g. RELIANCE, TCS)",
+                    label="Symbol or name" if is_mobile else "Stock Symbol / Name (e.g. RELIANCE, TCS)",
                     text=self.bind().stock_input,
                     on_text_change=self._on_stock_input_change,
                     on_select=self._on_stock_selected,
@@ -332,7 +332,7 @@ class ManageCyclesView(rio.Component):
                 ),
                 rio.TextInput(
                     key="manage_cycles_date_input_mobile",
-                    label="Research Date (e.g. 10-Jan-2014)",
+                    label="Reference date" if is_mobile else "Research Date (e.g. 10-Jan-2014)",
                     text=self.bind().date_input_str,
                     grow_x=True,
                 ),
@@ -354,7 +354,7 @@ class ManageCyclesView(rio.Component):
             form_inputs = rio.Row(
                 StockAutocompleteInput(
                     key="manage_cycles_stock_input_desktop",
-                    label="Stock Symbol / Name (e.g. RELIANCE, TCS)",
+                    label="Symbol or name" if is_mobile else "Stock Symbol / Name (e.g. RELIANCE, TCS)",
                     text=self.bind().stock_input,
                     on_text_change=self._on_stock_input_change,
                     on_select=self._on_stock_selected,
@@ -363,7 +363,7 @@ class ManageCyclesView(rio.Component):
                 ),
                 rio.TextInput(
                     key="manage_cycles_date_input_desktop",
-                    label="Research Date (e.g. 10-Jan-2014)",
+                    label="Reference date" if is_mobile else "Research Date (e.g. 10-Jan-2014)",
                     text=self.bind().date_input_str,
                     min_width=12.0,
                     align_y=0.0,
@@ -502,8 +502,7 @@ class ManageCyclesView(rio.Component):
                                     rio.Spacer(),
                                     rio.Button(
                                         "Delete Cycle",
-                                        icon="material/delete",
-                                        shape="rounded",
+                                        icon="material/delete",                                        shape="rounded",
                                         style="plain-text",
                                         color="danger",
                                         min_height=2.2,
@@ -817,4 +816,11 @@ class ManageCyclesView(rio.Component):
             )
             components.append(quick_add_modal)
 
-        return rio.Column(*components, grow_x=True)
+        return rio.Column(
+            *components,
+            grow_x=True,
+            # Without `align_x` Rio wraps this in a stretching `align-outer`,
+            # which lets a wide child widen the whole page.
+            align_x=0.0,
+            min_width=content_width,
+        )
