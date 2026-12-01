@@ -588,6 +588,8 @@ class RootComponent(rio.Component):
                     grow_x=True,
                     grow_y=True,
                 ),
+                # The centring wrapper must not grow: a full-size Column sits
+                # above the dialog and swallows every click inside it.
                 rio.Column(
                     AuthModal(
                         active_tab=self.auth_modal_initial_tab,
@@ -598,10 +600,8 @@ class RootComponent(rio.Component):
                     align_y=0.5,
                     margin_x=0.5 if is_mobile else 2.0,
                     margin_y=0.5,
-                    # The dialog sizes itself; growing here stretched it to the
-                    # full viewport width.
-                    grow_x=False,
-                    grow_y=False,
+                    grow_x=True,
+                    grow_y=True,
                 ),
                 grow_x=True,
                 grow_y=True,

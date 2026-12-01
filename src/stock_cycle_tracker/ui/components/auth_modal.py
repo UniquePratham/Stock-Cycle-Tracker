@@ -1,4 +1,12 @@
-"""Modern glassmorphic Authentication Modal with sleek input containers, icons, avatar selection, and privacy notices."""
+"""Sign-in and sign-up dialog.
+
+A two-panel dialog: a narrow brand rail on the left, the form on the right. The
+rail is what stops it reading as a generic modal — it carries the product name,
+the one-line promise and the privacy note, so the form itself stays quiet.
+
+Inputs are `style="rounded"` so they sit on the card surface rather than
+painting a lightened tint that reads as disabled.
+"""
 
 from __future__ import annotations
 
@@ -7,25 +15,34 @@ from typing import Callable, Optional
 import rio
 
 from stock_cycle_tracker.domain.user import AVAILABLE_AVATARS, User
+from stock_cycle_tracker.ui.design import (
+    SIZE_BODY,
+    SIZE_H3,
+    SIZE_LABEL,
+    SIZE_SMALL,
+    TRANSITION_BASE,
+)
 from stock_cycle_tracker.ui.state import ServiceContainer
 from stock_cycle_tracker.ui.theme import (
+    COLOR_ACCENT,
     COLOR_BORDER,
     COLOR_DOWN_STRONG,
     COLOR_SURFACE_CARD,
+    COLOR_SURFACE_RAISED,
     COLOR_TEXT_DIM,
     COLOR_TEXT_MUTED,
+    COLOR_TEXT_PRIMARY,
     COLOR_UP_STRONG,
 )
 
 
 class AuthModal(rio.Component):
-    """Refined, modern dialog for user registration, authentication, and avatar configuration."""
+    """Sign-in / sign-up dialog with an avatar picker on the sign-up tab."""
 
     on_auth_success: Callable[[User], None]
     on_close: Callable[[], None]
 
-    # Form State
-    active_tab: str = "signin"  # 'signin' or 'signup'
+    active_tab: str = "signin"
     signin_identifier: str = ""
     signin_password: str = ""
 
@@ -38,6 +55,8 @@ class AuthModal(rio.Component):
     error_message: Optional[str] = None
     success_message: Optional[str] = None
     is_loading: bool = False
+
+    # ── Behaviour ──────────────────────────────────────────────────────────
 
     def _set_tab(self, tab: str) -> None:
         self.active_tab = tab
@@ -62,9 +81,8 @@ class AuthModal(rio.Component):
         if error:
             self.error_message = error
             return
-
         if user:
-            self.success_message = f"Welcome back, {user.display_name}!"
+            self.success_message = f"Welcome back, {user.display_name}."
             self.on_auth_success(user)
 
     def _handle_signup(self) -> None:
@@ -85,18 +103,16 @@ class AuthModal(rio.Component):
         if error:
             self.error_message = error
             return
-
         if user:
-            self.success_message = f"Account created successfully! Welcome, {user.display_name}."
+            self.success_message = f"Account created. Welcome, {user.display_name}."
             self.on_auth_success(user)
 
     def _handle_demo_login(self) -> None:
         """Signs in the shared demo account, only when demo mode is enabled.
 
-        The previous version hardcoded `investor` / `investor123`, which meant a
-        known password existed in the source and the account could be signed into
-        from the form. The demo account is now created with a random password
-        that is never stored, and this button is the only way in.
+        The demo account is created with a random password that is never stored,
+        so this button is the only way in and no known credential exists in the
+        source.
         """
         from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
 
@@ -110,360 +126,426 @@ class AuthModal(rio.Component):
         if user:
             self.on_auth_success(user)
 
-    def _build_input_card(self, icon: str, input_widget: rio.Component) -> rio.Component:
-        """Wraps text inputs inside a sleek, dark rounded card with a leading icon."""
-        return rio.Card(
-            rio.Row(
-                rio.Icon(icon, fill=COLOR_TEXT_MUTED, min_width=1.2, min_height=1.2),
-                input_widget,
-                spacing=0.25,
-                margin_x=0.4,
-                margin_y=0.1,
-                align_y=0.5,
+    # ── Pieces ─────────────────────────────────────────────────────────────
+
+    def _field(
+        self,
+        label: str,
+        *,
+        text: rio.ComponentProperty,
+        is_secret: bool = False,
+        icon: str | None = None,
+        field_width: float = 18.0,
+    ) -> rio.Component:
+        """One labelled input.
+
+        The border is drawn by a `Rectangle` *behind* the input rather than
+        wrapping it: a wrapper sits above its child in the stack and swallows
+        every click, so the field could not be focused.
+        """
+        input_row: list[rio.Component] = []
+        if icon:
+            input_row.append(rio.Icon(icon, fill=COLOR_TEXT_DIM, min_width=1.0, min_height=1.0))
+        input_row.append(
+            rio.TextInput(
+                text=text,
+                is_secret=is_secret,
+                style="rounded",
+                min_width=0.0,
                 grow_x=True,
+            )
+        )
+
+        return rio.Column(
+            rio.Text(
+                label,
+                font_size=SIZE_LABEL,
+                font_weight="bold",
+                fill=COLOR_TEXT_MUTED,
+                all_caps=True,
             ),
-            corner_radius=0.45,
-            color="hud",
+            rio.Stack(
+                rio.Rectangle(
+                    fill=COLOR_SURFACE_RAISED,
+                    stroke_width=1.0,
+                    stroke_color=COLOR_BORDER,
+                    corner_radius=0.5,
+                    transition_time=TRANSITION_BASE,
+                    hover_stroke_color=COLOR_ACCENT,
+                    grow_x=True,
+                    grow_y=True,
+                ),
+                rio.Row(
+                    *input_row,
+                    spacing=0.3,
+                    align_y=0.5,
+                    margin_x=0.5,
+                    margin_y=0.15,
+                    grow_x=True,
+                ),
+                grow_x=True,
+                min_height=2.6,
+                # A `Stack` sizes to its widest child, and a `TextInput` reports
+                # a small min-content width, so the field collapsed to a stub.
+                # The width has to be stated on the Stack itself.
+                min_width=field_width,
+            ),
+            spacing=0.25,
+            align_x=0.0,
             grow_x=True,
         )
-
-    def build(self) -> rio.Component:
-        is_mobile = self.session.window_width < 50.0
-
-        # Modal Header with glowing icon badge
-        header_icon = rio.Card(
-            rio.Icon("material/lock", fill=rio.Color.from_hex("#3B82F6"), min_width=1.3, min_height=1.3),
-            corner_radius=0.45,
-            color="hud",
-            margin=0.15,
+    def _tab_button(self, label: str, tab: str) -> rio.Component:
+        is_active = self.active_tab == tab
+        return rio.Button(
+            label,
+            shape="rounded",
+            style="major" if is_active else "plain-text",
+            color="primary" if is_active else "neutral",
+            min_height=2.1,
+            grow_x=True,
+            on_press=lambda: self._set_tab(tab),
         )
 
-        header = rio.Row(
-            rio.Row(
-                header_icon,
-                rio.Column(
-                    rio.Text("Sign in", font_weight="bold", font_size=1.12),
-                    rio.Text("Track your own stock cycles", font_size=0.72, fill=COLOR_TEXT_MUTED),
-                    spacing=0.02,
+    def _feedback(self) -> Optional[rio.Component]:
+        if not (self.error_message or self.success_message):
+            return None
+
+        is_error = bool(self.error_message)
+        color = COLOR_DOWN_STRONG if is_error else COLOR_UP_STRONG
+        message = self.error_message or self.success_message or ""
+
+        return rio.Rectangle(
+            content=rio.Row(
+                rio.Icon(
+                    "material/error" if is_error else "material/check-circle",
+                    fill=color,
+                    min_width=1.0,
+                    min_height=1.0,
+                ),
+                rio.Text(
+                    message,
+                    font_size=SIZE_SMALL,
+                    fill=color,
+                    overflow="wrap",
+                    min_width=0.0 if is_mobile else 8.0,
+                    grow_x=True,
                 ),
                 spacing=0.35,
-                align_y=0.5,
-            ),
-            rio.Spacer(),
-            rio.Button(
-                "",
-                icon="material/close",
-                shape="circle",
-                style="plain-text",
-                color="neutral",
-                min_height=1.8,
-                min_width=1.8,
-                on_press=self.on_close,
-            ),
-            align_y=0.5,
-            grow_x=True,
-        )
-
-        # Tab Switcher
-        tab_switcher = rio.Card(
-            rio.Row(
-                rio.Button(
-                    "Sign In",
-                    icon="material/login",
-                    shape="rounded",
-                    style="major" if self.active_tab == "signin" else "plain-text",
-                    color="primary" if self.active_tab == "signin" else "neutral",
-                    min_height=2.0,
-                    grow_x=True,
-                    on_press=lambda: self._set_tab("signin"),
-                ),
-                rio.Button(
-                    "Create Account",
-                    icon="material/person-add",
-                    shape="rounded",
-                    style="major" if self.active_tab == "signup" else "plain-text",
-                    color="primary" if self.active_tab == "signup" else "neutral",
-                    min_height=2.0,
-                    grow_x=True,
-                    on_press=lambda: self._set_tab("signup"),
-                ),
-                spacing=0.15,
-                margin=0.15,
+                margin_x=0.6,
+                margin_y=0.45,
                 align_y=0.5,
                 grow_x=True,
             ),
+            fill=COLOR_SURFACE_RAISED,
+            stroke_width=1.0,
+            stroke_color=color,
             corner_radius=0.5,
-            color="hud",
             grow_x=True,
         )
 
-        # Alerts / Feedback
-        feedback_banner: Optional[rio.Component] = None
-        if self.error_message:
-            feedback_banner = rio.Card(
-                rio.Row(
-                    rio.Icon("material/error", fill=COLOR_DOWN_STRONG, min_width=1.1, min_height=1.1),
-                    rio.Text(self.error_message, font_size=0.78, fill=COLOR_DOWN_STRONG, grow_x=True),
-                    spacing=0.3,
-                    margin=0.35,
-                    align_y=0.5,
-                    grow_x=True,
+    def _brand_rail(self, is_mobile: bool) -> rio.Component:
+        """The left panel: product name, promise, privacy note."""
+        return rio.Column(
+            rio.Row(
+                rio.Rectangle(
+                    content=rio.Icon(
+                        "material/candlestick-chart",
+                        fill=rio.Color.from_hex("#0A0E14"),
+                        min_width=1.1,
+                        min_height=1.1,
+                    ),
+                    fill=COLOR_ACCENT,
+                    corner_radius=0.45,
+                    margin=0.3,
                 ),
-                corner_radius=0.4,
-                color="hud",
-                grow_x=True,
-            )
-        elif self.success_message:
-            feedback_banner = rio.Card(
-                rio.Row(
-                    rio.Icon("material/check-circle", fill=COLOR_UP_STRONG, min_width=1.1, min_height=1.1),
-                    rio.Text(self.success_message, font_size=0.78, fill=COLOR_UP_STRONG, grow_x=True),
-                    spacing=0.3,
-                    margin=0.35,
-                    align_y=0.5,
-                    grow_x=True,
+                rio.Text(
+                    "CYCLE TRACKER",
+                    font_size=SIZE_SMALL,
+                    font_weight="bold",
+                    fill=COLOR_TEXT_PRIMARY,
+                    all_caps=True,
                 ),
-                corner_radius=0.4,
-                color="hud",
+                spacing=0.4,
+                align_y=0.5,
+            ),
+            rio.Column(
+                rio.Text(
+                    "Track the cycle,\nnot the noise.",
+                    font_size=1.5,
+                    font_weight="bold",
+                    fill=COLOR_TEXT_PRIMARY,
+                    overflow="wrap",
+                    min_width=0.0 if is_mobile else 13.0,
+                ),
+                rio.Text(
+                    "Compare today's price against the high of a historical "
+                    "reference date, resolved to the next trading day.",
+                    font_size=SIZE_SMALL,
+                    fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=0.0 if is_mobile else 13.0,
+                ),
+                spacing=0.5,
+                align_x=0.0,
                 grow_x=True,
+            ),
+            rio.Row(
+                rio.Icon("material/security", fill=COLOR_TEXT_DIM, min_width=0.9, min_height=0.9),
+                rio.Text(
+                    "Your data stays in a local SQLite file.",
+                    font_size=SIZE_LABEL,
+                    fill=COLOR_TEXT_DIM,
+                    overflow="wrap",
+                    min_width=0.0 if is_mobile else 9.0,
+                ),
+                spacing=0.3,
+                align_y=0.5,
+            ),
+            spacing=1.4,
+            margin=1.4,
+            align_x=0.0,
+            align_y=0.0,
+            grow_y=True,
+            min_width=0.0 if is_mobile else 17.0,
+        )
+
+    def _signin_form(self, is_mobile: bool) -> rio.Component:
+        return rio.Column(
+            self._field(
+                "Username or email",
+                text=self.bind().signin_identifier,
+                icon="material/person",
+                field_width=14.0 if is_mobile else 18.0,
+            ),
+            self._field(
+                "Password",
+                text=self.bind().signin_password,
+                is_secret=True,
+                icon="material/lock",
+                field_width=14.0 if is_mobile else 18.0,
+            ),
+            rio.Button(
+                "Sign in",
+                icon="material/arrow-forward",
+                shape="rounded",
+                style="major",
+                color="primary",
+                min_height=2.5,
+                is_loading=self.is_loading,
+                grow_x=True,
+                on_press=self._handle_signin,
+            ),
+            rio.Row(
+                rio.Rectangle(fill=COLOR_BORDER, min_height=0.06, grow_x=True),
+                rio.Text("or", font_size=SIZE_LABEL, fill=COLOR_TEXT_DIM),
+                rio.Rectangle(fill=COLOR_BORDER, min_height=0.06, grow_x=True),
+                spacing=0.5,
+                align_y=0.5,
+                margin_y=0.2,
+                grow_x=True,
+            ),
+            rio.Button(
+                "Explore the demo",
+                icon="material/bolt",
+                shape="rounded",
+                style="minor",
+                color="primary",
+                min_height=2.3,
+                grow_x=True,
+                on_press=self._handle_demo_login,
+            ),
+            spacing=0.7,
+            grow_x=True,
+        )
+
+    def _signup_form(self, is_mobile: bool) -> rio.Component:
+        avatar_cards: list[rio.Component] = []
+        for av in AVAILABLE_AVATARS:
+            is_sel = self.signup_avatar_id == av.id
+            av_id = av.id
+            avatar_cards.append(
+                rio.Button(
+                    content=rio.Column(
+                        rio.Icon(
+                            av.icon,
+                            fill=rio.Color.from_hex(av.color_hex),
+                            min_width=1.0,
+                            min_height=1.0,
+                        ),
+                        rio.Text(
+                            av.name,
+                            font_size=0.58,
+                            font_weight="bold",
+                            align_x=0.5,
+                            overflow="wrap",
+                            min_width=3.4,
+                        ),
+                        spacing=0.1,
+                        align_x=0.5,
+                        align_y=0.5,
+                    ),
+                    shape="rounded",
+                    style="major" if is_sel else "plain-text",
+                    color="primary" if is_sel else "neutral",
+                    min_height=3.4,
+                    grow_x=True,
+                    on_press=lambda a=av_id: self._select_avatar(a),
+                )
             )
 
-        # Tab Form Content
-        form_content: rio.Component
+        avatar_grid = rio.Grid(
+            *[avatar_cards[i : i + 4] for i in range(0, len(avatar_cards), 4)],
+            column_spacing=0.25,
+            row_spacing=0.25,
+            grow_x=True,
+        )
 
-        if self.active_tab == "signin":
-            form_content = rio.Column(
-                self._build_input_card(
-                    "material/person",
-                    rio.TextInput(
-                        label="Username or Email",
-                        text=self.bind().signin_identifier,
-                        grow_x=True,
-                    ),
-                ),
-                self._build_input_card(
-                    "material/lock",
-                    rio.TextInput(
-                        label="Password",
-                        is_secret=True,
-                        text=self.bind().signin_password,
-                        grow_x=True,
-                    ),
-                ),
-                rio.Button(
-                    "Sign in",
-                    icon="material/arrow-forward",
-                    shape="rounded",
-                    style="major",
-                    color="primary",
-                    min_height=2.4,
-                    is_loading=self.is_loading,
-                    grow_x=True,
-                    on_press=self._handle_signin,
-                ),
-                rio.Row(
-                    rio.Separator(grow_x=True),
-                    rio.Card(
-                        rio.Text("OR", font_size=0.65, font_weight="bold", fill=COLOR_TEXT_DIM, margin_x=0.35, margin_y=0.08),
-                        corner_radius=0.3,
-                        color="hud",
-                    ),
-                    rio.Separator(grow_x=True),
-                    spacing=0.2,
-                    align_y=0.5,
-                    margin_y=0.1,
-                    grow_x=True,
-                ),
-                rio.Button(
-                    "Try the demo account",
-                    icon="material/bolt",
-                    shape="rounded",
-                    style="minor",
-                    color="secondary",
-                    min_height=2.2,
-                    grow_x=True,
-                    on_press=self._handle_demo_login,
-                ),
-                spacing=0.35,
+        username_email: rio.Component
+        if is_mobile:
+            username_email = rio.Column(
+                self._field("Username", text=self.bind().signup_username, icon="material/alternate-email", field_width=14.0 if is_mobile else 9.0),
+                self._field("Email", text=self.bind().signup_email, icon="material/mail", field_width=14.0 if is_mobile else 9.0),
+                spacing=0.7,
                 grow_x=True,
             )
         else:
-            # Sign Up Form with Avatar Picker
-            avatar_cards: list[rio.Component] = []
-            for av in AVAILABLE_AVATARS:
-                is_sel = self.signup_avatar_id == av.id
-                av_id = av.id
-                avatar_cards.append(
-                    rio.Button(
-                        content=rio.Column(
-                            rio.Icon(av.icon, fill=rio.Color.from_hex(av.color_hex), min_width=1.0, min_height=1.0),
-                            rio.Text(
-                                av.name,
-                                font_size=0.6,
-                                font_weight="bold",
-                                align_x=0.5,
-                                align_y=0.5,
-                            ),
-                            spacing=0.08,
-                            margin_x=0.1,
-                            margin_y=0.2,
-                            align_x=0.5,
-                            align_y=0.5,
-                        ),
-                        shape="rounded",
-                        style="major" if is_sel else "plain-text",
-                        color="primary" if is_sel else "neutral",
-                        min_height=3.6,
-                        grow_x=True,
-                        on_press=lambda a=av_id: self._select_avatar(a),
-                    )
-                )
-
-            # A fixed 4-column grid keeps the avatars even. A FlowContainer let
-            # them wrap into a ragged 2-column block with uneven heights.
-            avatar_grid = rio.Grid(
-                *[
-                    avatar_cards[i : i + 4]
-                    for i in range(0, len(avatar_cards), 4)
-                ],
-                column_spacing=0.2,
-                row_spacing=0.2,
+            username_email = rio.Row(
+                self._field("Username", text=self.bind().signup_username, icon="material/alternate-email", field_width=14.0 if is_mobile else 9.0),
+                self._field("Email", text=self.bind().signup_email, icon="material/mail", field_width=14.0 if is_mobile else 9.0),
+                spacing=0.5,
                 grow_x=True,
             )
-            avatar_picker = rio.Column(
-                rio.Text("Avatar", font_size=0.75, font_weight="bold", fill=COLOR_TEXT_MUTED),
+
+        return rio.Column(
+            self._field("Display name", text=self.bind().signup_full_name, icon="material/badge", field_width=14.0 if is_mobile else 18.0),
+            username_email,
+            self._field(
+                "Password (6+ characters)",
+                text=self.bind().signup_password,
+                is_secret=True,
+                icon="material/key",
+            ),
+            rio.Column(
+                rio.Text(
+                    "Pick an avatar",
+                    font_size=SIZE_LABEL,
+                    font_weight="bold",
+                    fill=COLOR_TEXT_MUTED,
+                    all_caps=True,
+                ),
                 avatar_grid,
-                spacing=0.15,
-                grow_x=True,
-            )
-
-            row_username_email: rio.Component
-            if is_mobile:
-                row_username_email = rio.Column(
-                    self._build_input_card(
-                        "material/alternate-email",
-                        rio.TextInput(
-                            label="Username",
-                            text=self.bind().signup_username,
-                            grow_x=True,
-                        ),
-                    ),
-                    self._build_input_card(
-                        "material/mail",
-                        rio.TextInput(
-                            label="Email Address",
-                            text=self.bind().signup_email,
-                            grow_x=True,
-                        ),
-                    ),
-                    spacing=0.3,
-                    grow_x=True,
-                )
-            else:
-                row_username_email = rio.Row(
-                    self._build_input_card(
-                        "material/alternate-email",
-                        rio.TextInput(
-                            label="Username",
-                            text=self.bind().signup_username,
-                            grow_x=True,
-                        ),
-                    ),
-                    self._build_input_card(
-                        "material/mail",
-                        rio.TextInput(
-                            label="Email Address",
-                            text=self.bind().signup_email,
-                            grow_x=True,
-                        ),
-                    ),
-                    spacing=0.3,
-                    grow_x=True,
-                )
-
-            form_content = rio.Column(
-                self._build_input_card(
-                    "material/badge",
-                    rio.TextInput(
-                        label="Full Name / Display Name",
-                        text=self.bind().signup_full_name,
-                        grow_x=True,
-                    ),
-                ),
-                row_username_email,
-                self._build_input_card(
-                    "material/key",
-                    rio.TextInput(
-                        label="Password (min 6 characters)",
-                        is_secret=True,
-                        text=self.bind().signup_password,
-                        grow_x=True,
-                    ),
-                ),
-                avatar_picker,
-                rio.Button(
-                    "Create account",
-                    icon="material/check",
-                    shape="rounded",
-                    style="major",
-                    color="primary",
-                    min_height=2.4,
-                    is_loading=self.is_loading,
-                    grow_x=True,
-                    on_press=self._handle_signup,
-                ),
-                spacing=0.35,
-                grow_x=True,
-            )
-
-        # Storage notice
-        disclaimer_card = rio.Card(
-            rio.Row(
-                rio.Icon("material/shield", fill=rio.Color.from_hex("#10B981"), min_width=1.1, min_height=1.1),
-                rio.Column(
-                    rio.Text(
-                        "Stored on this machine",
-                        font_size=0.72,
-                        font_weight="bold",
-                        fill=rio.Color.from_hex("#10B981"),
-                    ),
-                    rio.Text(
-                        "Your account, stocks and cycles live in a local SQLite database.",
-                        font_size=0.65,
-                        fill=COLOR_TEXT_DIM,
-                    ),
-                    spacing=0.02,
-                    grow_x=True,
-                ),
                 spacing=0.3,
-                margin=0.35,
-                align_y=0.5,
                 grow_x=True,
             ),
-            corner_radius=0.4,
-            color="hud",
+            rio.Button(
+                "Create account",
+                icon="material/arrow-forward",
+                shape="rounded",
+                style="major",
+                color="primary",
+                min_height=2.5,
+                is_loading=self.is_loading,
+                grow_x=True,
+                on_press=self._handle_signup,
+            ),
+            spacing=0.7,
             grow_x=True,
         )
 
-        modal_body = rio.Column(
-            header,
-            rio.Separator(),
-            tab_switcher,
-            feedback_banner if feedback_banner else rio.Spacer(),
-            form_content,
-            disclaimer_card,
-            spacing=0.4,
-            margin=0.8 if is_mobile else 1.2,
-            grow_x=True,
+    # ── Build ──────────────────────────────────────────────────────────────
+
+    def build(self) -> rio.Component:
+        is_mobile = self.session.window_width < 62.0
+
+        heading = (
+            "Welcome back"
+            if self.active_tab == "signin"
+            else "Create your account"
+        )
+        subheading = (
+            "Sign in to see your tracked cycles."
+            if self.active_tab == "signin"
+            else "One account keeps your stocks and cycles separate from everyone else's."
         )
 
-        return rio.Card(
-            modal_body,
-            corner_radius=0.8,
-            color="neutral",
-            # A fixed width keeps the dialog a dialog. `grow_x` made it stretch
-            # to the full viewport width on wide screens. The signup tab needs
-            # more room so the avatar labels are not clipped.
-            min_width=26.0 if not is_mobile else 17.0,
-            grow_x=False,
+        form_panel = rio.Column(
+            rio.Row(
+                rio.Column(
+                    rio.Text(
+                        heading,
+                        font_size=SIZE_H3 + 0.35,
+                        font_weight="bold",
+                        overflow="wrap",
+                        min_width=0.0 if is_mobile else 14.0,
+                    ),
+                    rio.Text(
+                        subheading,
+                        font_size=SIZE_SMALL,
+                        fill=COLOR_TEXT_MUTED,
+                        overflow="wrap",
+                        min_width=0.0 if is_mobile else 14.0,
+                    ),
+                    spacing=0.15,
+                    align_x=0.0,
+                    grow_x=True,
+                ),
+                rio.Button(
+                    "",
+                    icon="material/close",
+                    shape="circle",
+                    style="plain-text",
+                    color="neutral",
+                    min_height=1.9,
+                    min_width=1.9,
+                    on_press=self.on_close,
+                ),
+                spacing=0.5,
+                align_y=0.0,
+                grow_x=True,
+            ),
+            rio.Row(
+                self._tab_button("Sign in", "signin"),
+                self._tab_button("Create account", "signup"),
+                spacing=0.3,
+                grow_x=True,
+            ),
+            self._feedback() or rio.Column(min_height=0.0, grow_x=True),
+            self._signin_form(is_mobile) if self.active_tab == "signin" else self._signup_form(is_mobile),
+            spacing=0.9,
+            margin=1.0 if is_mobile else 1.4,
+            align_x=0.0,
+            grow_x=True,
+            min_width=0.0 if is_mobile else 20.0,
+        )
+
+        if is_mobile:
+            body: rio.Component = form_panel
+        else:
+            body = rio.Row(
+                rio.Rectangle(
+                    content=self._brand_rail(is_mobile),
+                    fill=COLOR_SURFACE_RAISED,
+                    corner_radius=(0.9, 0, 0, 0.9),
+                    grow_y=True,
+                ),
+                form_panel,
+                spacing=0,
+                align_y=0.0,
+                grow_x=True,
+            )
+
+        return rio.Rectangle(
+            content=body,
+            fill=COLOR_SURFACE_CARD,
+            stroke_width=1.0,
+            stroke_color=COLOR_BORDER,
+            corner_radius=0.9,
+            shadow_radius=1.6,
+            shadow_offset_y=0.5,
+            shadow_color=rio.Color.from_hex("#000000AA"),
+            # A dialog sizes itself. `grow_x` stretched it to the viewport.
+            # On a phone the form panel's own min_width would push it past the
+            # screen, so the dialog is capped to the viewport minus its margins.
+            min_width=0.0 if is_mobile else 50.0,
+            grow_x=is_mobile,
         )
