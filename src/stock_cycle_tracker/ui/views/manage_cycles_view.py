@@ -216,7 +216,8 @@ class ManageCyclesView(rio.Component):
         px_per_unit = self.session.pixels_per_font_height or 16.0
         viewport_px = self.session.window_width * px_per_unit
         # Leave room for the page margins and the card padding on both sides.
-        content_width = max(12.0, (viewport_px - (96 if is_mobile else 160)) / px_per_unit)
+        rail_px = 0.0 if is_mobile else 15.5 * px_per_unit
+        content_width = max(12.0, (viewport_px - rail_px - (48 if is_mobile else 128)) / px_per_unit)
 
         # Page Header
         header = rio.Column(
@@ -728,7 +729,7 @@ class ManageCyclesView(rio.Component):
                         ),
                         corner_radius=0.6,
                         color="neutral",
-                        min_width=22.0 if not is_mobile else 18.0,
+                        min_width=0.0,
                         align_x=0.5,
                         align_y=0.5,
                     ),
@@ -765,7 +766,7 @@ class ManageCyclesView(rio.Component):
                             rio.TextInput(
                                 label="Research Anchor Date (e.g. 10-Jan-2018, 2018-01-10)",
                                 text=self.bind().quick_add_date_str,
-                                min_width=16.0 if is_mobile else 22.0,
+                                min_width=0.0,
                                 grow_x=True,
                             ),
                             rio.Text(self.quick_add_error, font_size=0.85, font_weight="bold", fill=COLOR_DOWN_STRONG) if self.quick_add_error else rio.Spacer(),
@@ -803,7 +804,7 @@ class ManageCyclesView(rio.Component):
                         ),
                         corner_radius=0.6,
                         color="neutral",
-                        min_width=22.0 if not is_mobile else 18.0,
+                        min_width=0.0,
                         align_x=0.5,
                         align_y=0.5,
                     ),

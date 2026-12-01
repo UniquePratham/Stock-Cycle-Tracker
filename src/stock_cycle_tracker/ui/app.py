@@ -22,6 +22,7 @@ from stock_cycle_tracker.ui.session_auth import (
     store_session_token,
 )
 from stock_cycle_tracker.ui.state import ServiceContainer
+from stock_cycle_tracker.ui.shell import SIDEBAR_WIDTH, sidebar
 from stock_cycle_tracker.ui.theme import (
     COLOR_ACCENT,
     COLOR_BG_DARK,
@@ -231,351 +232,22 @@ class RootComponent(rio.Component):
         )
 
     def build(self) -> rio.Component:
-        # The desktop nav needs ~1100px for the brand, four nav buttons, the user
-        # widget and the theme toggle. Below that the compact layout is used, so
-        # the navbar cannot force the page wider than the viewport.
-        is_mobile = self.session.window_width < 72.0
+        # The sidebar needs ~15.5 font-heights; below that the rail collapses
+        # into a top bar so the content keeps the full width.
+        is_mobile = self.session.window_width < 62.0
 
-        # NOTE: build() must not mutate component state. Assigning to
-        # `self.active_page` here marks the component dirty, which schedules
-        # another build, which assigns again — an infinite reload loop. The
-        # session restore and the URL's requested page are therefore resolved
-        # once, in `on_session_start`, and only read here.
-        # Brand Icon component
-        brand_icon_component: rio.Component
-        if FAVICON_PATH.exists():
-            brand_icon_component = rio.Image(
-                FAVICON_PATH,
-                min_width=1.6 if is_mobile else 2.0,
-                min_height=1.6 if is_mobile else 2.0,
-                corner_radius=0.35,
-            )
-        else:
-            brand_icon_component = rio.Icon(
-                "material/candlestick-chart",
-                fill=COLOR_ACCENT,
-                min_width=1.6 if is_mobile else 2.0,
-                min_height=1.6 if is_mobile else 2.0,
-            )
-
-        # User Profile / Auth Widget in Navbar
-        user_widget: rio.Component
-        if self.current_user:
-            av = self.current_user.avatar
-            user_widget = rio.Card(
-                rio.Row(
-                    rio.Icon(av.icon, fill=rio.Color.from_hex(av.color_hex), min_width=1.3, min_height=1.3),
-                    rio.Column(
-                        rio.Text(self.current_user.display_name, font_weight="bold", font_size=0.82),
-                        rio.Text(f"{av.name}", font_size=0.65, fill=COLOR_TEXT_MUTED),
-                        spacing=0.01,
-                    ),
-                    rio.Button(
-                        "",
-                        icon="material/logout",
-                        shape="rounded",
-                        style="plain-text",
-                        color="danger",
-                        min_height=1.6,
-                        min_width=1.6,
-                        on_press=self._sign_out,
-                    ),
-                    spacing=0.3,
-                    align_y=0.5,
-                    margin_x=0.4,
-                    margin_y=0.15,
-                ),
-                corner_radius=0.3,
-                color="hud",
-                grow_x=False,
-            )
-        else:
-            # On a phone the two auth buttons stack, so the navbar cannot force
-            # the page wider than the viewport.
-            sign_in_btn = rio.Button(
-                "Sign In",
-                icon="material/login",
-                shape="rounded",
-                style="minor",
-                color="neutral",
-                min_height=2.0,
-                grow_x=is_mobile,
-                on_press=self._open_signin,
-            )
-            sign_up_btn = rio.Button(
-                "Create Account",
-                icon="material/person-add",
-                shape="rounded",
-                style="major",
-                color="primary",
-                min_height=2.0,
-                grow_x=is_mobile,
-                on_press=self._open_signup,
-            )
-            if is_mobile:
-                user_widget = rio.Column(sign_in_btn, sign_up_btn, spacing=0.2, grow_x=True)
-            else:
-                user_widget = rio.Row(
-                    sign_in_btn,
-                    sign_up_btn,
-                    spacing=0.2,
-                    align_y=0.5,
-                )
-
-        # Responsive Navbar Header
-        header_content: rio.Component
-        if is_mobile:
-            if self.current_user:
-                av = self.current_user.avatar
-                mobile_top_bar = rio.Row(
-                    rio.Row(
-                        brand_icon_component,
-                        rio.Column(
-                            rio.Text(
-                                "CYCLE TRACKER",
-                                font_weight="bold",
-                                font_size=0.92,
-                                overflow="wrap",
-                                min_width=0,
-                            ),
-                            spacing=0.01,
-                            grow_x=True,
-                            min_width=0,
-                        ),
-                        spacing=0.25,
-                        align_y=0.5,
-                        align_x=0.0,
-                        # The brand sizes to its content. Growing it here made
-                        # the row claim half the navbar, which widened the whole
-                        # page on a phone.
-                        grow_x=False,
-                        min_width=0,
-                    ),
-                    rio.Spacer(),
-                    rio.IconButton(
-                        icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
-                        style="minor",
-                        color="neutral",
-                        min_size=2.0,
-                        on_press=self._toggle_theme,
-                    ),
-                    rio.IconButton(
-                        icon="material/menu" if not self.is_mobile_menu_open else "material/close",
-                        style="major" if self.is_mobile_menu_open else "minor",
-                        color="primary" if self.is_mobile_menu_open else "neutral",
-                        min_size=2.0,
-                        on_press=self._toggle_mobile_menu,
-                    ),
-                    spacing=0.2,
-                    align_y=0.5,
-                    margin_x=0.4,
-                    margin_y=0.25,
-                    grow_x=True,
-                )
-
-                if self.is_mobile_menu_open:
-                    user_drawer_card = rio.Card(
-                        rio.Row(
-                            rio.Icon(av.icon, fill=rio.Color.from_hex(av.color_hex), min_width=1.3, min_height=1.3),
-                            rio.Column(
-                                rio.Text(self.current_user.display_name, font_weight="bold", font_size=0.82),
-                                rio.Text(f"{av.name}", font_size=0.65, fill=COLOR_TEXT_MUTED),
-                                spacing=0.01,
-                            ),
-                            rio.Spacer(),
-                            rio.Button(
-                                "Logout",
-                                icon="material/logout",
-                                shape="rounded",
-                                style="plain-text",
-                                color="danger",
-                                min_height=1.6,
-                                on_press=self._sign_out,
-                            ),
-                            spacing=0.25,
-                            align_y=0.5,
-                            margin=0.3,
-                            grow_x=True,
-                        ),
-                        corner_radius=0.4,
-                        color="hud",
-                        grow_x=True,
-                    )
-
-                    menu_drawer = rio.Column(
-                        rio.Separator(),
-                        user_drawer_card,
-                        self._build_nav_button("Dashboard", "material/dashboard", "dashboard", is_mobile=True),
-                        self._build_nav_button("Manage Cycles", "material/calendar-month", "manage_cycles", is_mobile=True),
-                        self._build_nav_button("Excel Ingestion", "material/table-view", "excel", is_mobile=True),
-                        self._build_nav_button("Alerts", "material/notifications", "alerts", is_mobile=True),
-                        spacing=0.25,
-                        margin_x=0.4,
-                        margin_bottom=0.4,
-                        margin_top=0.15,
-                        grow_x=True,
-                    )
-                    header_content = rio.Column(
-                        mobile_top_bar,
-                        menu_drawer,
-                        spacing=0.15,
-                        grow_x=True,
-                    )
-                else:
-                    header_content = mobile_top_bar
-            else:
-                # Guest Mobile Header
-                mobile_top_bar = rio.Row(
-                    rio.Row(
-                        brand_icon_component,
-                        rio.Text(
-                            "CYCLE TRACKER",
-                            font_weight="bold",
-                            font_size=0.88,
-                        ),
-                        spacing=0.2,
-                        align_y=0.5,
-                        grow_x=False,
-                    ),
-                    rio.Spacer(),
-                    # Only the theme toggle and one auth action fit at 375px.
-                    # "Create an account" is the hero's primary action, so the
-                    # navbar keeps just "Sign in".
-                    rio.Button(
-                        "Sign in",
-                        shape="rounded",
-                        style="plain-text",
-                        color="neutral",
-                        min_height=1.8,
-                        on_press=self._open_signin,
-                    ),
-                    rio.IconButton(
-                        icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
-                        style="minor",
-                        color="neutral",
-                        min_size=2.0,
-                        on_press=self._toggle_theme,
-                    ),
-                    spacing=0.15,
-                    align_y=0.5,
-                    margin_x=0.35,
-                    margin_y=0.2,
-                    grow_x=True,
-                )
-                header_content = mobile_top_bar
-        else:
-            # Desktop Header
-            if self.current_user:
-                header_content = rio.Row(
-                    rio.Row(
-                        brand_icon_component,
-                        rio.Column(
-                            rio.Text(
-                                "STOCK CYCLE TRACKER",
-                                font_weight="bold",
-                                font_size=1.1,
-                            ),
-                            rio.Text(
-                                "Stock Cycle Tracker",
-                                font_size=0.72,
-                                fill=COLOR_TEXT_MUTED,
-                            ),
-                            spacing=0.02,
-                        ),
-                        spacing=0.4,
-                        align_y=0.5,
-                        grow_x=False,
-                    ),
-                    rio.Spacer(),
-                    rio.Row(
-                        self._build_nav_button("Dashboard", "material/dashboard", "dashboard"),
-                        self._build_nav_button("Cycles", "material/calendar-month", "manage_cycles"),
-                        self._build_nav_button("Excel", "material/table-view", "excel"),
-                        self._build_nav_button("Alerts", "material/notifications", "alerts"),
-                        spacing=0.25,
-                        align_y=0.5,
-                    ),
-                    rio.Spacer(),
-                    user_widget,
-                    rio.IconButton(
-                        icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
-                        style="minor",
-                        color="neutral",
-                        min_size=2.2,
-                        on_press=self._toggle_theme,
-                    ),
-                    spacing=0.35,
-                    align_y=0.5,
-                    margin_x=0.6,
-                    margin_y=0.3,
-                    grow_x=True,
-                )
-            else:
-                header_content = rio.Row(
-                    rio.Row(
-                        brand_icon_component,
-                        rio.Column(
-                            rio.Text(
-                                "STOCK CYCLE TRACKER",
-                                font_weight="bold",
-                                font_size=1.1,
-                            ),
-                            rio.Text(
-                                "Stock Cycle Tracker",
-                                font_size=0.72,
-                                fill=COLOR_TEXT_MUTED,
-                            ),
-                            spacing=0.02,
-                        ),
-                        spacing=0.4,
-                        align_y=0.5,
-                        grow_x=False,
-                    ),
-                    rio.Spacer(),
-                    rio.Button(
-                        "Sign In",
-                        icon="material/login",
-                        shape="rounded",
-                        style="plain-text",
-                        color="neutral",
-                        min_height=2.0,
-                        on_press=self._open_signin,
-                    ),
-                    rio.Button(
-                        "Create Account",
-                        icon="material/person-add",
-                        shape="rounded",
-                        style="major",
-                        color="primary",
-                        min_height=2.0,
-                        on_press=self._open_signup,
-                    ),
-                    rio.IconButton(
-                        icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
-                        style="minor",
-                        color="neutral",
-                        min_size=2.2,
-                        on_press=self._toggle_theme,
-                    ),
-                    spacing=0.25,
-                    align_y=0.5,
-                    margin_x=0.6,
-                    margin_y=0.3,
-                    grow_x=True,
-                )
-
-        nav_header = rio.Card(
-            header_content,
-            corner_radius=0.5,
-            color="neutral",
-            margin_x=0.4 if is_mobile else 0.8,
-            margin_top=0.3 if is_mobile else 0.4,
-            margin_bottom=0.2 if is_mobile else 0.3,
-            grow_x=True,
-            grow_y=False,
-            align_y=0.0,
+        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
+        # is given a width. `window_width` is in font-height units, so it is
+        # converted to pixels before being used as a width.
+        px_per_unit = self.session.pixels_per_font_height or 16.0
+        viewport_px = self.session.window_width * px_per_unit
+        rail_px = 0.0 if is_mobile else SIDEBAR_WIDTH * px_per_unit
+        content_width = max(
+            12.0,
+            (viewport_px - rail_px - (48 if is_mobile else 96)) / px_per_unit,
         )
 
+        # ── Auth dialog ────────────────────────────────────────────────────
         if self.is_auth_modal_open:
             return rio.Stack(
                 HomeView(
@@ -588,8 +260,9 @@ class RootComponent(rio.Component):
                     grow_x=True,
                     grow_y=True,
                 ),
-                # The centring wrapper must not grow: a full-size Column sits
-                # above the dialog and swallows every click inside it.
+                # The centring wrapper must grow to fill the stack, but the
+                # dialog inside it must not: a full-size child sits above the
+                # dialog and swallows every click.
                 rio.Column(
                     AuthModal(
                         active_tab=self.auth_modal_initial_tab,
@@ -607,15 +280,17 @@ class RootComponent(rio.Component):
                 grow_y=True,
             )
 
-        # Dynamic View Selection with Auth Gate
-        view_content: rio.Component
+        # ── Landing page ───────────────────────────────────────────────────
         if self.current_user is None or self.active_page == "home":
-            view_content = HomeView(
+            return HomeView(
                 on_open_signin=self._open_signin,
                 on_open_signup=self._open_signup,
                 on_quick_demo=self._handle_quick_demo,
             )
-        elif self.active_page == "stock_detail" and self.selected_stock:
+
+        # ── Signed-in view ─────────────────────────────────────────────────
+        view_content: rio.Component
+        if self.active_page == "stock_detail" and self.selected_stock:
             view_content = StockDetailView(
                 stock_symbol=self.selected_stock,
                 on_navigate=self.navigate,
@@ -629,35 +304,94 @@ class RootComponent(rio.Component):
         else:
             view_content = DashboardView(on_navigate=self.navigate)
 
-        # For the homepage, overlay navbar on top of the full-bleed background
-        is_homepage = self.current_user is None or self.active_page == "home"
-
-        if is_homepage:
-            return rio.Stack(
+        if is_mobile:
+            return rio.Column(
+                self._mobile_bar(),
                 view_content,
-                rio.Column(
-                    nav_header,
-                    rio.Spacer(),
-                    grow_x=True,
-                    grow_y=True,
-                ),
+                spacing=0.0,
                 grow_x=True,
                 grow_y=True,
+                align_y=0.0,
             )
 
-        return rio.Column(
-            nav_header,
-            view_content,
-            spacing=0.15,
+        return rio.Row(
+            sidebar(
+                user=self.current_user,
+                active_page=self.active_page,
+                on_navigate=lambda p: self.navigate(p, None),
+                on_sign_out=self._sign_out,
+                on_toggle_theme=self._toggle_theme,
+                is_dark_mode=self.is_dark_mode,
+            ),
+            rio.Column(
+                view_content,
+                margin_x=1.2,
+                margin_top=1.0,
+                margin_bottom=1.4,
+                grow_x=True,
+                grow_y=True,
+                align_y=0.0,
+                # A flex item's default `min-width: auto` is its content's
+                # min-content width, so a wide table would push the column past
+                # the viewport instead of fitting inside it.
+                min_width=0,
+            ),
+            spacing=0.0,
             grow_x=True,
             grow_y=True,
-            # `align_y` keeps the frame at its natural height instead of
-            # spreading the leftover viewport height between the navbar and the
-            # content. A `ScrollContainer` here would also add its scrollbar
-            # width on top of the allotted width, which overflowed a 375px
-            # phone by 4px.
-            align_y=0.0,
         )
+
+    def _mobile_bar(self) -> rio.Component:
+        """The compact top bar used below the sidebar breakpoint."""
+        av = self.current_user.avatar if self.current_user else None
+
+        return rio.Rectangle(
+            content=rio.Row(
+                rio.Rectangle(
+                    content=rio.Icon(
+                        "material/candlestick-chart",
+                        fill=rio.Color.from_hex("#0A0E14"),
+                        min_width=0.9,
+                        min_height=0.9,
+                    ),
+                    fill=COLOR_ACCENT,
+                    corner_radius=0.35,
+                    margin=0.25,
+                ),
+                rio.Text(
+                    "CYCLE TRACKER",
+                    font_size=0.72,
+                    font_weight="bold",
+                    all_caps=True,
+                    overflow="wrap",
+                    min_width=6.0,
+                ),
+                rio.Spacer(),
+                rio.IconButton(
+                    icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
+                    style="minor",
+                    color="neutral",
+                    min_size=1.9,
+                    on_press=self._toggle_theme,
+                ),
+                rio.IconButton(
+                    icon="material/menu" if not self.is_mobile_menu_open else "material/close",
+                    style="major" if self.is_mobile_menu_open else "minor",
+                    color="primary" if self.is_mobile_menu_open else "neutral",
+                    min_size=1.9,
+                    on_press=self._toggle_mobile_menu,
+                ),
+                spacing=0.3,
+                margin_x=0.5,
+                margin_y=0.3,
+                align_y=0.5,
+                grow_x=True,
+            ),
+            fill=COLOR_SURFACE_CARD,
+            corner_radius=0.0,
+            grow_x=True,
+        )
+
 
 def build_app(db_path: Optional[str] = None) -> rio.App:
     """Factory creating the configured Rio Application with custom dark theme and stock logo favicon."""

@@ -76,7 +76,8 @@ class StockDetailView(rio.Component):
         # converted to pixels before being used as a width.
         px_per_unit = self.session.pixels_per_font_height or 16.0
         viewport_px = self.session.window_width * px_per_unit
-        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+        rail_px = 0.0 if is_mobile else 15.5 * px_per_unit
+        content_width = max(12.0, (viewport_px - rail_px - (48 if is_mobile else 128)) / px_per_unit)
 
         # Map selected timeframe to lookback days
         timeframe_days_map = {

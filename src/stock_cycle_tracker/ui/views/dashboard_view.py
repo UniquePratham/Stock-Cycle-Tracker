@@ -10,12 +10,14 @@ import rio
 
 from stock_cycle_tracker.domain.models import CycleAnalysis, PriceType
 from stock_cycle_tracker.ui.state import ServiceContainer
-from stock_cycle_tracker.ui.design import stat_tile
+from stock_cycle_tracker.ui.design import SIZE_LABEL, surface_card
 from stock_cycle_tracker.ui.theme import (
+    COLOR_ACCENT,
     COLOR_BORDER,
     COLOR_DOWN_STRONG,
     COLOR_SURFACE_CARD,
     COLOR_SURFACE_HOVER,
+    COLOR_SURFACE_RAISED,
     COLOR_TEXT_DIM,
     COLOR_TEXT_MUTED,
     COLOR_TEXT_PRIMARY,
@@ -147,6 +149,19 @@ class DashboardView(rio.Component):
 
     def build(self) -> rio.Component:
         is_mobile = self.session.window_width < 55.0
+
+        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
+        # is given a width. `window_width` is in font-height units, so it is
+        # converted to pixels before being used as a width. The sidebar takes
+        # 15.5 units on desktop.
+        px_per_unit = self.session.pixels_per_font_height or 16.0
+        viewport_px = self.session.window_width * px_per_unit
+        rail_px = 0.0 if is_mobile else 15.5 * px_per_unit
+        content_width = max(
+            12.0,
+            (viewport_px - rail_px - (48 if is_mobile else 128)) / px_per_unit,
+        )
+
         container = ServiceContainer.get()
         market_status = container.provider.get_market_status()
         analyses = self._get_analyses()
@@ -189,6 +204,8 @@ class DashboardView(rio.Component):
                         font_size=0.7 if is_mobile else 0.85,
                         font_weight="bold",
                         fill=market_status_color,
+                        overflow="wrap",
+                        min_width=9.0 if not is_mobile else 0,
                     ),
                     rio.IconButton(
                         icon="material/visibility",
@@ -214,12 +231,20 @@ class DashboardView(rio.Component):
                 on_press=self._toggle_market_status,
             )
 
-        # Header Title Bar
+        # Header Title Bar. The sidebar carries the product name, so the page
+        # header only needs the title, the one-line explanation and the market
+        # status.
         header_content: rio.Component
         if is_mobile:
             header_content = rio.Column(
                 rio.Row(
-                    rio.Text("Cycle Analytics", font_size=1.3, font_weight="bold"),
+                    rio.Text(
+                        "Cycle Analytics",
+                        font_size=1.3,
+                        font_weight="bold",
+                        overflow="wrap",
+                        min_width=content_width - 8.0,
+                    ),
                     rio.Spacer(),
                     market_status_widget,
                     align_y=0.5,
@@ -229,6 +254,8 @@ class DashboardView(rio.Component):
                     "Annual research-date cycle benchmark vs Ref High / Low",
                     font_size=0.75,
                     fill=COLOR_TEXT_MUTED,
+                    overflow="wrap",
+                    min_width=content_width,
                 ),
                 spacing=0.08,
                 margin_x=0.4,
@@ -239,24 +266,26 @@ class DashboardView(rio.Component):
             header_content = rio.Row(
                 rio.Column(
                     rio.Text(
-                        "Cycle Overview & Analytics",
-                        font_size=1.8,
+                        "Cycle Overview",
+                        font_size=1.75,
                         font_weight="bold",
+                        overflow="wrap",
+                        min_width=content_width - 20.0,
                     ),
                     rio.Text(
                         "Annual research-date cycle boundaries benchmarked against historical Reference High & Low",
-                        font_size=0.95,
+                        font_size=0.9,
                         fill=COLOR_TEXT_MUTED,
+                        overflow="wrap",
+                        min_width=content_width - 20.0,
                     ),
                     spacing=0.08,
                     align_x=0.0,
+                    grow_x=True,
                 ),
-                rio.Spacer(),
                 market_status_widget,
                 spacing=1.0,
                 align_y=0.5,
-                margin_x=1.2,
-                margin_top=0.2,
                 grow_x=True,
             )
 
@@ -304,49 +333,144 @@ class DashboardView(rio.Component):
                 )
             )
 
-        # KPI Metric Cards — built from the shared stat tile so the hover
-        # treatment and tabular figures match the rest of the app.
-        metric_cards: list[rio.Component] = [
-            stat_tile(
-                "Tracked Stocks",
-                str(total_stocks),
-                icon="material/domain",
-                accent=COLOR_TEXT_PRIMARY,
+        # ── Hero panel + stat strip ────────────────────────────────────────
+        # Four equal tiles is the most generic shape a dashboard can take. One
+        # wide panel carries the number that matters (how many cycles are in
+        # downside) with its share of the book, and the remaining counts sit in
+        # a compact strip beside it.
+        total_analysed = max(1, upside_count + downside_count)
+        downside_share = round(100.0 * downside_count / total_analysed)
+
+        hero_panel = surface_card(
+            rio.Column(
+                rio.Row(
+                    rio.Text(
+                        "CYCLES IN DOWNSIDE",
+                        font_size=SIZE_LABEL,
+                        font_weight="bold",
+                        fill=COLOR_TEXT_MUTED,
+                        all_caps=True,
+                        grow_x=True,
+                    ),
+                    rio.Icon("material/trending-down", fill=COLOR_DOWN_STRONG, min_width=1.0, min_height=1.0),
+                    spacing=0.4,
+                    align_y=0.5,
+                    grow_x=True,
+                ),
+                rio.Row(
+                    rio.Text(
+                        str(downside_count),
+                        font_size=4.2,
+                        font_weight="bold",
+                        fill=COLOR_DOWN_STRONG,
+                        font=rio.Font.from_google_fonts("JetBrains Mono"),
+                    ),
+                    rio.Column(
+                        rio.Text(
+                            f"{downside_share}%",
+                            font_size=1.15,
+                            font_weight="bold",
+                            fill=COLOR_TEXT_PRIMARY,
+                            font=rio.Font.from_google_fonts("JetBrains Mono"),
+                        ),
+                        rio.Text(
+                            "of analysed cycles",
+                            font_size=SIZE_LABEL,
+                            fill=COLOR_TEXT_DIM,
+                            overflow="wrap",
+                            min_width=6.0,
+                        ),
+                        spacing=0.0,
+                        align_x=0.0,
+                    ),
+                    spacing=0.7,
+                    align_y=1.0,
+                    grow_x=True,
+                ),
+                # A single bar showing the split, so the ratio is visible
+                # without reading two numbers.
+                rio.Row(
+                    rio.Rectangle(
+                        fill=COLOR_DOWN_STRONG,
+                        min_height=0.22,
+                        corner_radius=0.11,
+                        grow_x=downside_count > 0,
+                        min_width=0.0 if downside_count > 0 else 0.0,
+                    ),
+                    rio.Rectangle(
+                        fill=COLOR_UP_STRONG,
+                        min_height=0.22,
+                        corner_radius=0.11,
+                        grow_x=upside_count > 0,
+                        min_width=0.0 if upside_count > 0 else 0.0,
+                    ),
+                    spacing=0.12,
+                    grow_x=True,
+                ),
+                spacing=0.5,
+                align_x=0.0,
+                grow_x=True,
             ),
-            stat_tile(
-                "Active Cycles",
-                str(total_cycles),
-                icon="material/autorenew",
-                accent=COLOR_TEXT_PRIMARY,
+            grow_x=True,
+            padding=1.1,
+        )
+
+        def _mini_stat(label: str, value: str, color: rio.Color) -> rio.Component:
+            return rio.Column(
+                rio.Text(
+                    label.upper(),
+                    font_size=SIZE_LABEL,
+                    font_weight="bold",
+                    fill=COLOR_TEXT_MUTED,
+                    all_caps=True,
+                    overflow="wrap",
+                    min_width=5.0,
+                ),
+                rio.Text(
+                    value,
+                    font_size=1.5,
+                    font_weight="bold",
+                    fill=color,
+                    font=rio.Font.from_google_fonts("JetBrains Mono"),
+                ),
+                spacing=0.15,
+                align_x=0.0,
+                grow_x=True,
+            )
+
+        stat_strip = surface_card(
+            rio.Column(
+                _mini_stat("Tracked stocks", str(total_stocks), COLOR_TEXT_PRIMARY),
+                rio.Rectangle(fill=COLOR_BORDER, min_height=0.06, grow_x=True),
+                _mini_stat("Active cycles", str(total_cycles), COLOR_TEXT_PRIMARY),
+                rio.Rectangle(fill=COLOR_BORDER, min_height=0.06, grow_x=True),
+                _mini_stat("In upside", str(upside_count), COLOR_UP_STRONG),
+                spacing=0.55,
+                align_x=0.0,
+                grow_x=True,
             ),
-            stat_tile(
-                "In Upside (≥0%)",
-                str(upside_count),
-                icon="material/trending-up",
-                accent=COLOR_UP_STRONG,
-            ),
-            stat_tile(
-                "In Downside (<0%)",
-                str(downside_count),
-                icon="material/trending-down",
-                accent=COLOR_DOWN_STRONG,
-            ),
-        ]
+            grow_x=True,
+            padding=1.0,
+        )
 
         metrics_layout: rio.Component
         if is_mobile:
             metrics_layout = rio.Column(
-                rio.Row(metric_cards[0], metric_cards[1], spacing=0.3, grow_x=True),
-                rio.Row(metric_cards[2], metric_cards[3], spacing=0.3, grow_x=True),
-                spacing=0.3,
-                margin_x=0.4,
+                hero_panel,
+                stat_strip,
+                spacing=0.5,
                 grow_x=True,
             )
         else:
+            # `proportions` divides the row's width between the two panels. A
+            # fixed `min_width` on the strip lost the argument to the hero's
+            # `grow_x`, which claimed everything and clipped the strip.
             metrics_layout = rio.Row(
-                *metric_cards,
-                spacing=0.8,
-                margin_x=1.2,
+                hero_panel,
+                stat_strip,
+                proportions=[2.6, 1.0],
+                spacing=0.7,
+                align_y=0.0,
                 grow_x=True,
             )
 
@@ -355,7 +479,7 @@ class DashboardView(rio.Component):
             rio.TextInput(
                 label="Search Symbol or Company",
                 text=self.bind().search_query,
-                min_width=10.0 if is_mobile else 18.0,
+                min_width=10.0 if is_mobile else 14.0,
                 grow_x=True,
             ),
             rio.Dropdown(
@@ -417,7 +541,7 @@ class DashboardView(rio.Component):
             ),
             corner_radius=0.5,
             color="neutral",
-            margin_x=0.4 if is_mobile else 1.2,
+            margin_x=0.0,
             grow_x=True,
         )
 
@@ -445,7 +569,7 @@ class DashboardView(rio.Component):
                 ),
                 corner_radius=0.5,
                 color="neutral",
-                margin_x=0.4 if is_mobile else 1.2,
+                margin_x=0.0,
                 grow_x=True,
             )
         elif is_mobile:
@@ -595,177 +719,128 @@ class DashboardView(rio.Component):
                 margin_bottom=1.5,
             )
         else:
-            # Desktop Table View
-            table_rows: list[rio.Component] = []
+            # Desktop table. Eleven fixed-width columns totalled more than the
+            # content column, so the page widened instead of the table fitting.
+            # A `Grid` with proportional columns divides whatever width it is
+            # given, which is what a data table should do.
+            COLUMNS = [1.6, 0.7, 1.1, 1.0, 0.9, 0.9, 1.0, 0.6, 0.8, 1.2, 1.1]
 
-            # Table Header
-            header_row = rio.Card(
-                rio.Row(
-                    rio.Text("STOCK & EXCHANGE", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=9.5),
-                    rio.Text("CYCLE", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=3.8),
-                    rio.Text("RESEARCH DATE (LD)", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=8.0),
-                    rio.Text("TRADING DATE", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=7.0),
-                    rio.Text("REF HIGH", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=5.8),
-                    rio.Text("REF LOW", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=5.8),
-                    rio.Text("CURRENT PRICE", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=6.0),
-                    rio.Text("MODE", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=3.8),
-                    rio.Text("% CHANGE", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=5.2),
-                    rio.Text("BUCKET CLASSIFICATION", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=8.5),
-                    rio.Spacer(),
-                    rio.Text("ACTIONS", font_weight="bold", font_size=0.78, fill=COLOR_TEXT_MUTED, min_width=7.5),
-                    spacing=0.35,
-                    align_y=0.5,
-                    margin_x=0.7,
-                    margin_y=0.35,
-                ),
-                corner_radius=0.4,
-                color="hud",
-                grow_x=True,
-            )
-            table_rows.append(header_row)
+            def _cell(text: str, *, bold: bool = False, color: rio.Color | None = None, size: float = 0.82) -> rio.Component:
+                return rio.Text(
+                    text,
+                    font_size=size,
+                    font_weight="bold" if bold else "normal",
+                    fill=color or COLOR_TEXT_PRIMARY,
+                    overflow="wrap",
+                    min_width=0,
+                )
+
+            header_cells = [
+                _cell("STOCK", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("CYCLE", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("RESEARCH DATE", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("TRADING DATE", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("REF HIGH", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("REF LOW", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("PRICE", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("MODE", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("% CHG", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("BUCKET", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+                _cell("", bold=True, color=COLOR_TEXT_MUTED, size=0.68),
+            ]
+
+            table_rows: list[rio.Component] = [
+                rio.Rectangle(
+                    content=rio.Row(
+                        *header_cells,
+                        proportions=COLUMNS,
+                        spacing=0.5,
+                        margin_x=0.7,
+                        margin_y=0.45,
+                        grow_x=True,
+                    ),
+                    fill=COLOR_SURFACE_RAISED,
+                    corner_radius=0.4,
+                    grow_x=True,
+                )
+            ]
 
             for item in analyses:
                 chg_col = get_change_color(item.percentage_change)
                 bucket_col = get_bucket_color(item.bucket)
                 price_badge_col = COLOR_UP_STRONG if item.price_type == PriceType.LIVE else COLOR_TEXT_MUTED
                 sym = item.stock_symbol
-                comp = item.company_name
 
-                row_card = rio.Card(
-                    rio.Row(
-                        # Stock & Exchange
-                        rio.Column(
-                            rio.Row(
-                                rio.Text(item.stock_symbol, font_weight="bold", font_size=0.98),
-                                rio.Card(
-                                    rio.Text(
-                                        item.exchange,
-                                        font_size=0.65,
-                                        font_weight="bold",
-                                        fill=rio.Color.from_hex("#60A5FA"),
-                                        margin_x=0.3,
-                                        margin_y=0.08,
-                                    ),
-                                    corner_radius=0.2,
-                                    color="hud",
-                                    grow_x=False,
-                                    grow_y=False,
-                                    align_x=0.0,
-                                    align_y=0.5,
-                                ),
-                                spacing=0.25,
-                                align_y=0.5,
-                                align_x=0.0,
-                                grow_x=False,
-                            ),
-                            rio.Text(item.company_name[:18], font_size=0.72, fill=COLOR_TEXT_DIM),
-                            min_width=9.5,
-                            spacing=0.02,
-                        ),
-                        # Cycle Number
-                        rio.Text(f"Cycle {item.cycle_number}", font_size=0.85, font_weight="bold", fill=COLOR_TEXT_MUTED, min_width=3.8),
-                        # Original LD
-                        rio.Column(
-                            rio.Text(item.original_reference_date.strftime("%d-%b-%Y"), font_size=0.85, font_weight="bold"),
-                            rio.Text(f"Recur: {item.recurring_reference_date.strftime('%d-%b')}", font_size=0.7, fill=COLOR_TEXT_DIM),
-                            min_width=8.0,
-                            spacing=0.02,
-                        ),
-                        # Actual Trading Date
-                        rio.Text(item.actual_reference_trading_date.strftime("%d-%b-%Y"), font_size=0.85, min_width=7.0),
-                        # Ref High
-                        rio.Text(f"₹{item.reference_high:,.2f}", font_size=0.88, font_weight="bold", min_width=5.8),
-                        # Ref Low
-                        rio.Text(f"₹{item.reference_low:,.2f}", font_size=0.88, fill=COLOR_TEXT_MUTED, min_width=5.8),
-                        # Current Price
-                        rio.Text(f"₹{item.current_price:,.2f}", font_weight="bold", font_size=0.92, min_width=6.0),
-                        # Price Mode Badge
-                        rio.Card(
-                            rio.Text(
-                                item.price_type.value,
-                                font_size=0.65,
-                                font_weight="bold",
-                                fill=price_badge_col,
-                                margin_x=0.3,
-                                margin_y=0.08,
-                            ),
-                            corner_radius=0.2,
-                            color="hud",
-                            min_width=3.8,
-                        ),
-                        # % Change
-                        rio.Text(
-                            f"{item.percentage_change:+.2f}%",
-                            font_weight="bold",
-                            font_size=0.92,
-                            fill=chg_col,
-                            min_width=5.2,
-                        ),
-                        # Bucket Chip
-                        rio.Card(
-                            rio.Text(
-                                item.bucket,
-                                font_size=0.75,
-                                font_weight="bold",
-                                fill=bucket_col,
-                                margin_x=0.35,
-                                margin_y=0.12,
-                            ),
-                            corner_radius=0.25,
-                            color="hud",
-                            min_width=8.5,
-                        ),
-                        rio.Spacer(),
-                        # Action Buttons (Circular '+' Add Cycle IconButton + Chart button)
-                        rio.Row(
-                            rio.IconButton(
-                                icon="material/add",
-                                style="minor",
-                                color="success",
-                                min_size=2.0,
-                                on_press=lambda s=sym, c=comp: self._open_quick_add(s, c),
-                            ),
-                            rio.Button(
-                                "Chart",
-                                icon="material/show-chart",
-                                shape="rounded",
-                                style="minor",
-                                color="primary",
-                                min_height=2.0,
-                                min_width=4.6,
-                                grow_x=False,
-                                on_press=lambda s=sym: self.on_navigate("stock_detail", s),
-                            ),
-                            spacing=0.3,
-                            align_y=0.5,
-                            grow_x=False,
-                            min_width=7.5,
-                        ),
-                        spacing=0.35,
-                        align_y=0.5,
-                        margin_x=0.7,
-                        margin_y=0.35,
+                row_cells = [
+                    rio.Column(
+                        _cell(item.stock_symbol, bold=True, size=0.9),
+                        _cell(item.company_name, color=COLOR_TEXT_DIM, size=0.66),
+                        spacing=0.0,
+                        align_x=0.0,
+                        grow_x=True,
                     ),
-                    corner_radius=0.4,
-                    color="neutral",
-                    elevate_on_hover=True,
-                    grow_x=True,
-                )
-                table_rows.append(row_card)
+                    _cell(f"Cycle {item.cycle_number}", color=COLOR_TEXT_MUTED),
+                    _cell(item.original_reference_date.strftime("%d-%b-%Y")),
+                    _cell(item.actual_reference_trading_date.strftime("%d-%b-%Y")),
+                    _cell(f"₹{item.reference_high:,.2f}"),
+                    _cell(f"₹{item.reference_low:,.2f}", color=COLOR_TEXT_MUTED),
+                    rio.Column(
+                        _cell(f"₹{item.current_price:,.2f}", bold=True, size=0.9),
+                        _cell(item.price_type.value, color=price_badge_col, size=0.6),
+                        spacing=0.0,
+                        align_x=0.0,
+                        grow_x=True,
+                    ),
+                    _cell(item.cycle_status.value if hasattr(item.cycle_status, "value") else str(item.cycle_status), color=COLOR_TEXT_MUTED),
+                    _cell(f"{item.percentage_change:+.2f}%", bold=True, color=chg_col),
+                    _cell(item.bucket, bold=True, color=bucket_col, size=0.72),
+                    rio.Row(
+                        rio.IconButton(
+                            icon="material/add",
+                            style="minor",
+                            color="success",
+                            min_size=1.6,
+                            on_press=lambda s=sym: self._open_quick_add(s),
+                        ),
+                        rio.IconButton(
+                            icon="material/show-chart",
+                            style="minor",
+                            color="primary",
+                            min_size=1.6,
+                            on_press=lambda s=sym: self.on_navigate("stock_detail", s),
+                        ),
+                        spacing=0.1,
+                        align_y=0.5,
+                        align_x=0.0,
+                    ),
+                ]
 
-            # The table has ten fixed-width columns that total more than a
-            # 1280px viewport. Scrolling it horizontally keeps the page itself
-            # from widening, which is what a wide data table should do.
-            data_content = rio.ScrollContainer(
-                rio.Column(
-                    *table_rows,
-                    spacing=0.3,
-                    margin_x=1.2,
-                    margin_bottom=1.5,
-                    grow_x=True,
-                ),
-                scroll_x="auto",
-                scroll_y="never",
+                table_rows.append(
+                    rio.Rectangle(
+                        content=rio.Row(
+                            *row_cells,
+                            proportions=COLUMNS,
+                            spacing=0.5,
+                            margin_x=0.7,
+                            margin_y=0.22,
+                            align_y=0.5,
+                            grow_x=True,
+                        ),
+                        fill=COLOR_SURFACE_CARD,
+                        stroke_width=1.0,
+                        stroke_color=COLOR_BORDER,
+                        corner_radius=0.4,
+                        transition_time=0.15,
+                        hover_fill=COLOR_SURFACE_HOVER,
+                        hover_stroke_color=COLOR_ACCENT,
+                        grow_x=True,
+                    )
+                )
+
+            data_content = rio.Column(
+                *table_rows,
+                spacing=0.25,
+                margin_bottom=1.5,
                 grow_x=True,
             )
 
