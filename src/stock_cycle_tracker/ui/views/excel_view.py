@@ -150,7 +150,8 @@ class ExcelView(rio.Component):
         # the page past the viewport.
         px_per_unit = self.session.pixels_per_font_height or 16.0
         viewport_px = self.session.window_width * px_per_unit
-        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+        rail_px = 0.0 if is_mobile else 15.5 * px_per_unit
+        content_width = max(12.0, (viewport_px - rail_px - (48 if is_mobile else 128)) / px_per_unit)
         column_width = content_width if is_mobile else max(12.0, (content_width - 2.0) / 2.0)
         # The preview card sits inside the column with its own padding, so the
         # text inside it gets less than the column width.

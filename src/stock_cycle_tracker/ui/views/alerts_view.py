@@ -86,7 +86,8 @@ class AlertsView(rio.Component):
         # converted to pixels before being used as a width.
         px_per_unit = self.session.pixels_per_font_height or 16.0
         viewport_px = self.session.window_width * px_per_unit
-        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
+        rail_px = 0.0 if is_mobile else 15.5 * px_per_unit
+        content_width = max(12.0, (viewport_px - rail_px - (48 if is_mobile else 128)) / px_per_unit)
 
         # Header Title
         header = rio.Column(
@@ -236,11 +237,15 @@ class AlertsView(rio.Component):
                 grow_x=True,
             )
         else:
-            form_inputs = rio.Row(
+            # A single Row of five controls cannot fit a narrow content column.
+            # A FlowContainer wraps them onto a second line instead of pushing
+            # the page wider.
+            form_inputs = rio.FlowContainer(
                 StockAutocompleteInput(
                     label="Stock Symbol (e.g. RELIANCE)",
                     text=self.stock_input,
                     on_select=self._on_stock_selected,
+                    min_width=14.0,
                     grow_x=True,
                 ),
                 rio.TextInput(
@@ -270,10 +275,12 @@ class AlertsView(rio.Component):
                     style="major",
                     color="primary",
                     min_height=2.6,
-                    min_width=11.0,
                     on_press=self._on_add_alert,
                 ),
                 spacing=0.6,
+                row_spacing=0.4,
+                column_spacing=0.6,
+                justify="left",
                 align_y=0.5,
                 grow_x=True,
             )
