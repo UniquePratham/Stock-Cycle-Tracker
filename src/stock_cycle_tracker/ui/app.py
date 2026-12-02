@@ -234,6 +234,15 @@ class RootComponent(rio.Component):
             self.active_page = "dashboard"
 
     def build(self) -> rio.Component:
+        # The React bundle is the interface. Rio hosts it and answers its
+        # requests; the old Rio views are kept only as a fallback for a checkout
+        # where the bundle has not been built.
+        from stock_cycle_tracker.ui.react_app import ReactApp
+
+        return ReactApp()
+
+    def _build_rio_ui(self) -> rio.Component:
+        """The previous Rio interface, kept as a fallback."""
         t = tokens(self.session)
         # The rail needs ~15.5 font-heights; below that the rail collapses into
         # a top bar so the content keeps the full width.
