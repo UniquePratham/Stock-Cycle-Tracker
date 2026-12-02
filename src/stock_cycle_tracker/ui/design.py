@@ -69,6 +69,22 @@ def content_width(session: rio.Session, *, rail: float = 0.0, gutter: float = 0.
     return max(12.0, (viewport_px - rail_px - gutter) / px_per_unit)
 
 
+def rail_width(session: rio.Session) -> float:
+    """The navigation rail's current width, in font-height units.
+
+    The rail can be collapsed, so a page cannot assume the expanded width. It
+    publishes its state on the session, and this reads it back. A page that
+    assumed the expanded width would overflow the moment the rail folded.
+    """
+    from stock_cycle_tracker.ui.shell import SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH
+
+    try:
+        collapsed = bool(getattr(session, "sidebar_collapsed", False))
+    except Exception:
+        collapsed = False
+    return SIDEBAR_COLLAPSED_WIDTH if collapsed else SIDEBAR_WIDTH
+
+
 def surface_card(
     content: rio.Component,
     t: Tokens,
