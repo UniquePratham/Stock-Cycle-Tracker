@@ -68,3 +68,9 @@ resources/
 # ─── Local scratch ────────────────────────────────────────
 *.db
 
+
+# ─── React bundle ─────────────────────────────────────────
+web/node_modules/
+web/dist/
+# The reply channel is written at runtime.
+src/stock_cycle_tracker/ui/assets/outbox.json
