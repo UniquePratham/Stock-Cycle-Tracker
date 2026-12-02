@@ -122,6 +122,89 @@ button {
   color: var(--muted);
 }
 
+/* ── Light theme ──────────────────────────────────────────────────────────
+ *
+ * The same token names, re-pointed. Every component reads the tokens, so this
+ * is the only place a light value appears. Dusk's own "day" values are used for
+ * the ink, and the accent is deepened because the periwinkle that reads well on
+ * a dark ground is too pale on a light one.
+ */
+html[data-theme="light"] {
+  --paper: #f7f7f4;
+  --paper-2: #ffffff;
+  --paper-3: #f0f1ed;
+  --ink: #202820;
+  --ink-2: #3d4640;
+  --muted: #737d76;
+  --rule: #e5e9e4;
+  --light: #ffffff;
+  --shade: #d8dcd6;
+
+  --accent: #317a60;
+  --accent-ink: #ffffff;
+  --accent-hi: #3d8f71;
+  --accent-deep: #245c48;
+  --accent-soft: #e3efe9;
+  --focus: #317a60;
+  --apricot: #b4762f;
+
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(32, 40, 32, 0.06);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 48px -28px rgba(32, 40, 32, 0.18);
+
+  /* `body` sits outside `.shell`, so the page ground has to be set here too.
+     Without this the shell turns light while the page behind it stays dark. */
+  background: var(--paper);
+  color: var(--ink);
+}
+
+html[data-theme="light"] .rail {
+  background: var(--paper-2);
+  border-right-color: var(--rule);
+}
+
+html[data-theme="light"] .rail-item:hover {
+  background: rgba(32, 40, 32, 0.05);
+}
+
+html[data-theme="light"] .rail-user {
+  background: rgba(32, 40, 32, 0.04);
+}
+
+html[data-theme="light"] .row:hover {
+  background: rgba(32, 40, 32, 0.03);
+}
+
+html[data-theme="light"] .icon-btn:hover {
+  background: rgba(32, 40, 32, 0.06);
+}
+
+html[data-theme="light"] .btn-ghost {
+  background: rgba(32, 40, 32, 0.03);
+}
+
+html[data-theme="light"] .btn-ghost:hover {
+  background: rgba(32, 40, 32, 0.07);
+}
+
+html[data-theme="light"] .btn-quiet:hover {
+  background: rgba(32, 40, 32, 0.05);
+}
+
+html[data-theme="light"] .notice {
+  background: rgba(32, 40, 32, 0.03);
+}
+
+html[data-theme="light"] .field input,
+html[data-theme="light"] .field select {
+  background: var(--paper-2);
+}
+
+html[data-theme="light"] .field input:focus,
+html[data-theme="light"] .field select:focus {
+  background: var(--paper-2);
+}
+
 /* ── Controls ─────────────────────────────────────────────────────────── */
 
 .btn {
@@ -556,6 +639,7 @@ button {
 }
 
 .hero {
+  position: relative;
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
   gap: var(--space-2xl);
@@ -564,6 +648,37 @@ button {
   max-width: 1280px;
   margin: 0 auto;
   width: 100%;
+}
+
+/* The brand's own chart artwork, bled to the section edges and dimmed so the
+ * copy stays legible. A radial scrim behind the text only, never a full wash. */
+.hero-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  pointer-events: none;
+}
+.hero-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.5;
+}
+.hero-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+      ellipse 55% 62% at 22% 52%,
+      color-mix(in oklab, var(--paper) 88%, transparent),
+      transparent 76%
+    ),
+    linear-gradient(to bottom, transparent 60%, var(--paper));
+}
+.hero-copy,
+.hero > .glass {
+  position: relative;
 }
 
 .hero-copy h1 {
@@ -624,6 +739,10 @@ button {
 }
 .example-price {
   text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 .example-price strong {
   font-family: var(--font-display);

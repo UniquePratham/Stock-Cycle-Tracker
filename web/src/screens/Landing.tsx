@@ -1,3 +1,4 @@
+import { HERO, Logo } from "../brand";
 import { IconArrowRight, IconChart, IconHistory, IconLock, IconShield } from "../icons";
 
 /**
@@ -22,9 +23,7 @@ export function Landing({
     <div className="landing">
       <header className="landing-nav">
         <div className="rail-brand">
-          <span className="rail-mark">
-            <IconChart size={17} />
-          </span>
+          <Logo size={32} />
           <div className="rail-name">Stock Cycle Tracker</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -41,6 +40,12 @@ export function Landing({
       </header>
 
       <section className="hero">
+        {/* The product's own chart artwork, dimmed behind the copy. It is the
+            brand's own image, not a stock photograph. */}
+        <div className="hero-art" aria-hidden="true">
+          <img src={HERO} alt="" />
+        </div>
+
         <div className="hero-copy">
           <h1>Discover how stocks behave around the same date, every year.</h1>
           <p>

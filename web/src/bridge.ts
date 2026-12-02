@@ -50,12 +50,27 @@ async function drain(): Promise<void> {
   }
 }
 
-/** Poll while any request is outstanding. */
+/**
+ * Poll while any request is outstanding.
+ *
+ * The loop must keep running for a moment after the last reply lands: the
+ * server writes the outbox asynchronously, so a request sent just before the
+ * loop exits would never be read. It idles for a short grace period instead of
+ * stopping the instant `outstanding` reaches zero.
+ */
 async function pump() {
   if (pumping) return;
   pumping = true;
+  let idleTicks = 0;
   try {
-    while (outstanding > 0) {
+    while (true) {
+      if (outstanding === 0) {
+        idleTicks += 1;
+        // ~600ms of grace, then stop.
+        if (idleTicks > 10) break;
+      } else {
+        idleTicks = 0;
+      }
       await drain();
       await new Promise((resolve) => window.setTimeout(resolve, 60));
     }
