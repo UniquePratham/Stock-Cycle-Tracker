@@ -1,63 +1,149 @@
-"""Application theme.
+"""Design tokens and Rio themes.
 
-A single accent, an explicit surface ramp, and palettes built by hand rather
-than derived. `Theme.from_colors` computes `background_variant` by *lightening*
-the base colour, which on a dark theme turns every text input into a pale grey
-box that reads as disabled. Every palette here is stated outright so the input
-fields, cards and hover states are the colours intended.
+Light-first. The product is a research workstation: a light canvas with hairline
+borders reads as a document, which is what a table of reference dates should
+feel like. A dark theme carries the same tokens, so every screen works in both
+modes instead of one being an afterthought.
 
-Typography carries the character: a geometric display face for headings and
-numbers, and a humanist sans for body copy. Numbers use a tabular monospace so
-columns of figures line up.
+Colours are exposed through `tokens(session)` rather than module-level
+constants. A constant is frozen to a single palette, which is exactly how the
+previous light mode ended up painting dark surfaces with dark text: every view
+imported the dark values directly.
+
+Semantics, not decoration:
+
+* `accent` marks the one thing to act on. It is never used for a large fill.
+* `up` / `down` mean market performance and nothing else.
+* `border` is a hairline. Depth comes from the surface ramp, not shadows.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import rio
 
 # ---------------------------------------------------------------------------
-# Palette
+# Palettes
 # ---------------------------------------------------------------------------
 
-# Dark: a deep blue-black canvas with a warm-neutral surface ramp. The accent is
-# a single amber-gold, which reads as "market" rather than the teal/indigo that
-# every dashboard template uses.
-_DARK = {
-    "canvas": "#0A0E14",
-    "surface": "#111823",
-    "surface_raised": "#18212E",
-    "surface_hover": "#1E2938",
-    "border": "#243040",
-    "border_strong": "#334155",
-    "text": "#EEF2F7",
-    "text_muted": "#94A3B8",
-    "text_dim": "#64748B",
-    "accent": "#F5B544",
-    "accent_soft": "#3A2E14",
-    "up": "#3DDC97",
-    "down": "#FF6B81",
+_LIGHT = {
+    "canvas": "#F5F7FA",
+    "surface": "#FFFFFF",
+    "surface_raised": "#F8FAFC",
+    "surface_hover": "#EEF2F6",
+    "border": "#E5EAF0",
+    "border_strong": "#CBD5E1",
+    "text": "#172033",
+    "text_muted": "#64748B",
+    "text_dim": "#94A3B8",
+    "accent": "#2563A6",
+    "accent_soft": "#E8F0F9",
+    "up": "#159B77",
+    "down": "#D95757",
+    "nav": "#111C2E",
+    "nav_text": "#C7D2E0",
+    "nav_active": "#1E2E45",
+    "shadow": "#0F172A1F",
 }
 
-# Light: warm paper, not clinical white. Same accent, darkened for contrast.
-_LIGHT = {
-    "canvas": "#FAF8F5",
-    "surface": "#FFFFFF",
-    "surface_raised": "#F4F1EC",
-    "surface_hover": "#EDE9E2",
-    "border": "#E2DDD5",
-    "border_strong": "#CFC8BD",
-    "text": "#14181F",
-    "text_muted": "#5A6472",
-    "text_dim": "#8A94A3",
-    "accent": "#B45309",
-    "accent_soft": "#FDF0DC",
-    "up": "#047857",
-    "down": "#BE123C",
+_DARK = {
+    "canvas": "#0B1220",
+    "surface": "#111A2B",
+    "surface_raised": "#162034",
+    "surface_hover": "#1C2942",
+    "border": "#22304A",
+    "border_strong": "#33456A",
+    "text": "#E8EEF7",
+    "text_muted": "#94A3B8",
+    "text_dim": "#64748B",
+    "accent": "#4C8FD6",
+    "accent_soft": "#16283F",
+    "up": "#2FBF8F",
+    "down": "#F0736F",
+    "nav": "#0A111E",
+    "nav_text": "#A9B8CC",
+    "nav_active": "#16233A",
+    "shadow": "#00000066",
 }
 
 
 def _c(hex_value: str) -> rio.Color:
     return rio.Color.from_hex(hex_value)
+
+
+@dataclass(frozen=True)
+class Tokens:
+    """Every colour a screen may use, resolved for the active theme."""
+
+    is_dark: bool
+    canvas: rio.Color
+    surface: rio.Color
+    surface_raised: rio.Color
+    surface_hover: rio.Color
+    border: rio.Color
+    border_strong: rio.Color
+    text: rio.Color
+    text_muted: rio.Color
+    text_dim: rio.Color
+    accent: rio.Color
+    accent_soft: rio.Color
+    up: rio.Color
+    down: rio.Color
+    nav: rio.Color
+    nav_text: rio.Color
+    nav_active: rio.Color
+    shadow: rio.Color
+
+    @property
+    def neutral(self) -> rio.Color:
+        """The colour for a value that is neither a gain nor a loss."""
+        return self.text_muted
+
+
+def _build_tokens(p: dict[str, str], *, is_dark: bool) -> Tokens:
+    return Tokens(
+        is_dark=is_dark,
+        canvas=_c(p["canvas"]),
+        surface=_c(p["surface"]),
+        surface_raised=_c(p["surface_raised"]),
+        surface_hover=_c(p["surface_hover"]),
+        border=_c(p["border"]),
+        border_strong=_c(p["border_strong"]),
+        text=_c(p["text"]),
+        text_muted=_c(p["text_muted"]),
+        text_dim=_c(p["text_dim"]),
+        accent=_c(p["accent"]),
+        accent_soft=_c(p["accent_soft"]),
+        up=_c(p["up"]),
+        down=_c(p["down"]),
+        nav=_c(p["nav"]),
+        nav_text=_c(p["nav_text"]),
+        nav_active=_c(p["nav_active"]),
+        shadow=_c(p["shadow"]),
+    )
+
+
+LIGHT_TOKENS = _build_tokens(_LIGHT, is_dark=False)
+DARK_TOKENS = _build_tokens(_DARK, is_dark=True)
+
+
+def tokens(session: rio.Session) -> Tokens:
+    """The token set for the theme this session is currently rendering with."""
+    try:
+        is_light = bool(getattr(session.theme, "is_light_theme", False))
+    except Exception:
+        is_light = True
+    return LIGHT_TOKENS if is_light else DARK_TOKENS
+
+
+def is_dark(session: rio.Session) -> bool:
+    return tokens(session).is_dark
+
+
+# ---------------------------------------------------------------------------
+# Rio themes
+# ---------------------------------------------------------------------------
 
 
 def _palette(
@@ -82,13 +168,12 @@ def _palette(
 
 def _build(p: dict[str, str], *, mode: str) -> rio.Theme:
     """Assembles a theme from one palette dictionary."""
-    display = rio.Font.from_google_fonts("Space Grotesk")
     body = rio.Font.from_google_fonts("Inter")
     mono = rio.Font.from_google_fonts("JetBrains Mono")
 
     text_color = _c(p["text"])
     heading_style = rio.TextStyle(
-        font=display,
+        font=body,
         fill=text_color,
         font_size=2.3,
         italic=False,
@@ -112,15 +197,15 @@ def _build(p: dict[str, str], *, mode: str) -> rio.Theme:
         success_palette=_palette(p["up"], p["up"], p["up"], p["canvas"]),
         warning_palette=_palette(p["accent"], p["accent"], p["accent"], p["canvas"]),
         danger_palette=_palette(p["down"], p["down"], p["down"], p["canvas"]),
-        corner_radius_small=0.35,
-        corner_radius_medium=0.6,
-        corner_radius_large=0.9,
-        shadow_color=rio.Color.from_hex("#00000055" if mode == "dark" else "#00000018"),
+        corner_radius_small=0.3,
+        corner_radius_medium=0.45,
+        corner_radius_large=0.6,
+        shadow_color=_c(p["shadow"]),
         monospace_font=mono,
         heading1_style=heading_style,
         heading2_style=heading_style.replace(font_size=1.7),
         heading3_style=heading_style.replace(font_size=1.2),
-        text_style=heading_style.replace(font=body, font_size=1.0),
+        text_style=heading_style.replace(font_size=1.0),
     )
 
 
@@ -138,42 +223,33 @@ def create_app_theme() -> tuple[rio.Theme, rio.Theme]:
 
 
 # ---------------------------------------------------------------------------
-# Tokens for custom fills
+# Semantic colour helpers
 # ---------------------------------------------------------------------------
-COLOR_BG_DARK = _c(_DARK["canvas"])
-COLOR_SURFACE_CARD = _c(_DARK["surface"])
-COLOR_SURFACE_RAISED = _c(_DARK["surface_raised"])
-COLOR_SURFACE_HOVER = _c(_DARK["surface_hover"])
-COLOR_BORDER = _c(_DARK["border"])
-COLOR_BORDER_STRONG = _c(_DARK["border_strong"])
-COLOR_TEXT_PRIMARY = _c(_DARK["text"])
-COLOR_TEXT_MUTED = _c(_DARK["text_muted"])
-COLOR_TEXT_DIM = _c(_DARK["text_dim"])
-
-COLOR_ACCENT = _c(_DARK["accent"])
-COLOR_ACCENT_SOFT = _c(_DARK["accent_soft"])
-
-COLOR_UP_STRONG = _c(_DARK["up"])
-COLOR_UP_LIGHT = _c("#7BEBC0")
-COLOR_DOWN_STRONG = _c(_DARK["down"])
-COLOR_DOWN_LIGHT = _c("#FFA3B0")
-COLOR_NEUTRAL = _c(_DARK["text_muted"])
 
 
-def get_change_color(percentage_change: float) -> rio.Color:
-    """Emerald for a gain, rose for a loss, slate for flat."""
+def get_change_color(percentage_change: float, t: Tokens) -> rio.Color:
+    """Green for a gain, red for a loss, muted for flat."""
     if percentage_change > 0.0:
-        return COLOR_UP_STRONG
+        return t.up
     if percentage_change < 0.0:
-        return COLOR_DOWN_STRONG
-    return COLOR_NEUTRAL
+        return t.down
+    return t.neutral
 
 
-def get_bucket_color(bucket: str) -> rio.Color:
+def get_bucket_color(bucket: str, t: Tokens) -> rio.Color:
     """Colour for a cycle bucket classification."""
-    b = bucket.lower()
-    if "upside" in b:
-        return COLOR_UP_STRONG
-    if "downside" in b:
-        return COLOR_DOWN_STRONG
-    return COLOR_NEUTRAL
+    lowered = bucket.lower()
+    if "upside" in lowered:
+        return t.up
+    if "downside" in lowered:
+        return t.down
+    return t.neutral
+
+
+def change_arrow(percentage_change: float) -> str:
+    """A direction glyph, so performance is not signalled by colour alone."""
+    if percentage_change > 0.0:
+        return "material/arrow-upward"
+    if percentage_change < 0.0:
+        return "material/arrow-downward"
+    return "material/remove"

@@ -1,4 +1,13 @@
-"""Manage Stocks and Cycles component with centered modal dialogs, dimmed backdrop, '+' quick cycle addition, red cancel buttons, and 10s auto-dismissing toast notifications."""
+"""Reference-date workflow and tracked-cycle management.
+
+The form is the product's core action, so it explains itself: the selected date,
+the annual anchor it becomes, and whether the session will roll forward. The
+resolution preview is computed from the same `TradingCalendar` the engine uses,
+so what the form promises is what the engine will do.
+
+Below the form, each stock is a card with its cycles listed. Deleting is a
+confirmation dialog, never a one-click destructive action.
+"""
 
 from __future__ import annotations
 
@@ -8,53 +17,63 @@ from typing import Callable, Optional
 
 import rio
 
+from stock_cycle_tracker.domain.calendar import TradingCalendar
 from stock_cycle_tracker.ui.components.stock_autocomplete import StockAutocompleteInput
-from stock_cycle_tracker.ui.session_auth import current_user
-from stock_cycle_tracker.ui.state import ServiceContainer
-from stock_cycle_tracker.ui.theme import (
-    COLOR_BORDER,
-    COLOR_DOWN_STRONG,
-    COLOR_SURFACE_CARD,
-    COLOR_TEXT_DIM,
-    COLOR_TEXT_MUTED,
-    COLOR_UP_STRONG,
+from stock_cycle_tracker.ui.design import (
+    HAIRLINE,
+    SIZE_BODY,
+    SIZE_H3,
+    SIZE_LABEL,
+    SIZE_SMALL,
+    badge,
+    content_width,
+    divider,
+    empty_state,
+    field_label,
+    helper_text,
+    mono,
+    notice,
+    section_heading,
+    surface_card,
 )
+from stock_cycle_tracker.ui.session_auth import current_user
+from stock_cycle_tracker.ui.shell import page_header
+from stock_cycle_tracker.ui.state import ServiceContainer
+from stock_cycle_tracker.ui.theme import Tokens, tokens
 
 
 class ManageCyclesView(rio.Component):
-    """Allows registering new stocks/cycles, quick cycle addition via '+', centered deletion modals, and tracking management with 10-second auto-dismissing toast notifications."""
+    """Register reference dates and manage the tracked stocks and cycles."""
 
     on_navigate: Callable[[str, Optional[str]], None]
+
     stock_input: str = ""
     date_input_str: str = ""
     is_submitting: bool = False
 
-    # 10-Second Toast Notification State
     toast_message: str = ""
     toast_is_error: bool = False
     _toast_id: int = 0
 
-    # Deletion Modal State
-    pending_delete_type: Optional[str] = None  # "cycle" or "stock"
+    pending_delete_type: Optional[str] = None
     pending_delete_id: Optional[int] = None
     pending_delete_name: str = ""
     pending_delete_details: str = ""
 
-    # Quick Add Cycle Modal State (via '+' button on each stock)
     quick_add_stock_id: Optional[int] = None
     quick_add_stock_symbol: str = ""
     quick_add_stock_name: str = ""
     quick_add_date_str: str = ""
     quick_add_error: str = ""
 
+    # ── Behaviour ──────────────────────────────────────────────────────────
+
     async def _show_toast(self, message: str, is_error: bool = False) -> None:
         self.toast_message = message
         self.toast_is_error = is_error
         self._toast_id += 1
         current_id = self._toast_id
-
-        # Automatically dismiss toast after 10 seconds
-        await asyncio.sleep(10.0)
+        await asyncio.sleep(8.0)
         if current_id == self._toast_id:
             self.toast_message = ""
 
@@ -64,50 +83,50 @@ class ManageCyclesView(rio.Component):
     def _on_stock_selected(self, symbol: str, name: str) -> None:
         self.stock_input = symbol
 
+    def _parse_date(self, raw: str) -> Optional[date]:
+        container = ServiceContainer.get()
+        return container.excel_service._parse_date(raw)
+
     async def _on_add_cycle(self) -> None:
-        raw_sym = self.stock_input.strip()
-        if not raw_sym:
-            await self._show_toast("Please enter a valid stock ticker or company name.", is_error=True)
+        symbol = self.stock_input.strip()
+        if not symbol:
+            await self._show_toast("Enter a stock symbol or company name.", is_error=True)
             return
 
         raw_date = self.date_input_str.strip()
         if not raw_date:
-            await self._show_toast("Please enter a reference research date (e.g. 10-Jan-2014 or 2014-01-10).", is_error=True)
+            await self._show_toast("Enter a reference date, for example 10-Jan-2014.", is_error=True)
             return
 
-        container = ServiceContainer.get()
-        parsed_dt = container.excel_service._parse_date(raw_date)
-        if not parsed_dt:
-            await self._show_toast(f"Could not parse date '{raw_date}'. Please use DD-Mon-YYYY or YYYY-MM-DD.", is_error=True)
+        parsed = self._parse_date(raw_date)
+        if not parsed:
+            await self._show_toast(f"Could not read '{raw_date}'. Use DD-Mon-YYYY or YYYY-MM-DD.", is_error=True)
             return
-
-        if parsed_dt > date.today():
-            await self._show_toast(f"Research date ({parsed_dt.strftime('%d-%b-%Y')}) cannot be in the future.", is_error=True)
+        if parsed > date.today():
+            await self._show_toast(f"{parsed.strftime('%d-%b-%Y')} is in the future.", is_error=True)
             return
-
-        if parsed_dt.year < 1990:
-            await self._show_toast(f"Research date ({parsed_dt.strftime('%d-%b-%Y')}) must be after 1990.", is_error=True)
+        if parsed.year < 1990:
+            await self._show_toast(f"{parsed.strftime('%d-%b-%Y')} is before 1990.", is_error=True)
             return
 
         self.is_submitting = True
-
+        container = ServiceContainer.get()
         try:
-            stock, cycle, analysis = container.cycle_service.add_stock_cycle(
-                query=raw_sym,
-                reference_date=parsed_dt,
+            stock, cycle, _ = container.cycle_service.add_stock_cycle(
+                query=symbol,
+                reference_date=parsed,
             )
             self.stock_input = ""
             self.date_input_str = ""
             await self._show_toast(
-                f"Stock Added: {stock.symbol} ({stock.company_name}) Cycle {cycle.cycle_number} registered (Ref: {cycle.reference_date.strftime('%d-%b-%Y')})!",
-                is_error=False,
+                f"{stock.symbol} cycle {cycle.cycle_number} registered "
+                f"(reference {cycle.reference_date.strftime('%d-%b-%Y')})."
             )
-        except Exception as e:
-            await self._show_toast(f"Error adding cycle: {e}", is_error=True)
+        except Exception as error:
+            await self._show_toast(f"Could not add the cycle: {error}", is_error=True)
         finally:
             self.is_submitting = False
 
-    # --- Quick Add Cycle Handlers ---
     def _open_quick_add(self, stock_id: int, symbol: str, name: str) -> None:
         self.quick_add_stock_id = stock_id
         self.quick_add_stock_symbol = symbol
@@ -125,50 +144,49 @@ class ManageCyclesView(rio.Component):
     async def _on_confirm_quick_add(self) -> None:
         raw_date = self.quick_add_date_str.strip()
         if not raw_date:
-            self.quick_add_error = "Please enter a research date for the new cycle."
+            self.quick_add_error = "Enter a research date for the new cycle."
             return
 
-        container = ServiceContainer.get()
-        parsed_dt = container.excel_service._parse_date(raw_date)
-        if not parsed_dt:
-            self.quick_add_error = f"Could not parse date '{raw_date}'. Please use DD-Mon-YYYY or YYYY-MM-DD."
+        parsed = self._parse_date(raw_date)
+        if not parsed:
+            self.quick_add_error = f"Could not read '{raw_date}'. Use DD-Mon-YYYY or YYYY-MM-DD."
             return
-
-        if parsed_dt > date.today():
-            self.quick_add_error = f"Research date ({parsed_dt.strftime('%d-%b-%Y')}) cannot be in the future."
+        if parsed > date.today():
+            self.quick_add_error = f"{parsed.strftime('%d-%b-%Y')} is in the future."
             return
 
         self.is_submitting = True
         self.quick_add_error = ""
-
-        sym = self.quick_add_stock_symbol
+        symbol = self.quick_add_stock_symbol
+        container = ServiceContainer.get()
         try:
-            stock, cycle, analysis = container.cycle_service.add_stock_cycle(
-                query=sym,
-                reference_date=parsed_dt,
+            stock, cycle, _ = container.cycle_service.add_stock_cycle(
+                query=symbol,
+                reference_date=parsed,
             )
             self._close_quick_add()
             await self._show_toast(
-                f"Cycle Added: Successfully added Cycle {cycle.cycle_number} to {stock.symbol} (Ref: {cycle.reference_date.strftime('%d-%b-%Y')})!",
-                is_error=False,
+                f"Cycle {cycle.cycle_number} added to {stock.symbol} "
+                f"(reference {cycle.reference_date.strftime('%d-%b-%Y')})."
             )
-        except Exception as e:
-            self.quick_add_error = f"Error adding cycle: {e}"
+        except Exception as error:
+            self.quick_add_error = f"Could not add the cycle: {error}"
         finally:
             self.is_submitting = False
 
-    # --- Deletion Confirmation Handlers ---
-    def _prompt_delete_cycle(self, cycle_id: int, cycle_num: int, stock_symbol: str, ref_date_str: str) -> None:
+    def _prompt_delete_cycle(self, cycle_id: int, cycle_num: int, symbol: str, ref: str) -> None:
         self.pending_delete_type = "cycle"
         self.pending_delete_id = cycle_id
-        self.pending_delete_name = f"Cycle {cycle_num} of {stock_symbol}"
-        self.pending_delete_details = f"Research Anchor Date: {ref_date_str}"
+        self.pending_delete_name = f"Cycle {cycle_num} of {symbol}"
+        self.pending_delete_details = f"Reference date {ref}. This cannot be undone."
 
-    def _prompt_delete_stock(self, stock_id: int, stock_symbol: str, company_name: str, cycle_count: int) -> None:
+    def _prompt_delete_stock(self, stock_id: int, symbol: str, company: str, count: int) -> None:
         self.pending_delete_type = "stock"
         self.pending_delete_id = stock_id
-        self.pending_delete_name = f"{stock_symbol} ({company_name})"
-        self.pending_delete_details = f"This will permanently delete this stock and all {cycle_count} of its registered research cycles."
+        self.pending_delete_name = f"{symbol} ({company})"
+        self.pending_delete_details = (
+            f"This removes the stock and all {count} of its research cycles. This cannot be undone."
+        )
 
     def _cancel_delete(self) -> None:
         self.pending_delete_type = None
@@ -178,10 +196,9 @@ class ManageCyclesView(rio.Component):
 
     async def _confirm_delete(self) -> None:
         container = ServiceContainer.get()
-        deleted_name = self.pending_delete_name
-        del_type = self.pending_delete_type
-        del_id = self.pending_delete_id
-
+        name = self.pending_delete_name
+        delete_type = self.pending_delete_type
+        delete_id = self.pending_delete_id
         self._cancel_delete()
 
         # Scope the delete to the signed-in user, so a guessed id cannot remove
@@ -189,639 +206,598 @@ class ManageCyclesView(rio.Component):
         user = current_user(self.session)
         user_id = user.id if user else None
 
-        if del_type == "cycle" and del_id is not None:
-            container.cycle_service.delete_cycle(del_id, user_id=user_id)
-            await self._show_toast(f"Deleted Successfully: {deleted_name} removed.", is_error=False)
-        elif del_type == "stock" and del_id is not None:
-            container.cycle_service.delete_stock(del_id, user_id=user_id)
-            await self._show_toast(f"Deleted Successfully: {deleted_name} and all associated cycles removed.", is_error=False)
+        if delete_type == "cycle" and delete_id is not None:
+            container.cycle_service.delete_cycle(delete_id, user_id=user_id)
+            await self._show_toast(f"{name} deleted.")
+        elif delete_type == "stock" and delete_id is not None:
+            container.cycle_service.delete_stock(delete_id, user_id=user_id)
+            await self._show_toast(f"{name} and its cycles deleted.")
 
-    def build(self) -> rio.Component:
-        is_mobile = self.session.window_width < 55.0
-        container = ServiceContainer.get()
-        # Only this user's cycles are listed.
-        user = current_user(self.session)
-        all_cycles = container.repository.list_all_cycles(user_id=user.id if user else None)
+    # ── Pieces ─────────────────────────────────────────────────────────────
 
-        # Group cycles by stock
-        stocks_map: dict[int, tuple[any, list]] = {}
-        for stock, cycle in all_cycles:
-            if stock.id not in stocks_map:
-                stocks_map[stock.id] = (stock, [])
-            stocks_map[stock.id][1].append(cycle)
+    def _resolution_preview(self, t: Tokens, width: float) -> Optional[rio.Component]:
+        """Shows what the engine will do with the date currently typed.
 
-        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
-        # is given a width. `window_width` is in font-height units, so it is
-        # converted to pixels before being used as a width.
-        px_per_unit = self.session.pixels_per_font_height or 16.0
-        viewport_px = self.session.window_width * px_per_unit
-        # Leave room for the page margins and the card padding on both sides.
-        rail_px = 0.0 if is_mobile else 15.5 * px_per_unit
-        content_width = max(12.0, (viewport_px - rail_px - (48 if is_mobile else 128)) / px_per_unit)
+        This is the part of the workflow that was previously invisible: a
+        weekend date silently became a different trading day.
+        """
+        raw = self.date_input_str.strip()
+        if not raw:
+            return None
 
-        # Page Header
-        header = rio.Column(
-            rio.Text(
-                "Manage Stocks & Research Cycles",
-                font_size=1.3 if is_mobile else 1.8,
-                font_weight="bold",
-                overflow="wrap",
-                min_width=content_width,
-            ),
-            rio.Text(
-                "Add new research anchor dates, quick '+' cycle additions, or manage active tracked cycles",
-                font_size=0.78 if is_mobile else 0.95,
-                fill=COLOR_TEXT_MUTED,
-                overflow="wrap",
-                min_width=content_width,
-            ),
-            spacing=0.08,
-            margin_x=0.4 if is_mobile else 1.2,
-            margin_top=0.2,
-            align_x=0.0,
-            grow_x=True,
-        )
-
-        # Sticky Floating 10-Second Auto-Dismissing Toast Notification Overlay
-        toast_overlay: Optional[rio.Component] = None
-        if self.toast_message:
-            toast_overlay = rio.Overlay(
-                rio.Card(
-                    rio.Row(
-                        rio.Icon(
-                            "material/error" if self.toast_is_error else "material/check-circle",
-                            fill=COLOR_DOWN_STRONG if self.toast_is_error else COLOR_UP_STRONG,
-                            min_width=1.4,
-                            min_height=1.4,
-                        ),
-                        rio.Text(
-                            self.toast_message,
-                            font_weight="bold",
-                            font_size=0.88 if is_mobile else 0.95,
-                            fill=COLOR_DOWN_STRONG if self.toast_is_error else COLOR_UP_STRONG,
-                        ),
-                        rio.Spacer(),
-                        rio.IconButton(
-                            icon="material/close",
-                            style="plain-text",
-                            color="neutral",
-                            min_size=1.6,
-                            on_press=lambda: setattr(self, "toast_message", ""),
-                        ),
-                        spacing=0.4,
-                        align_y=0.5,
-                        margin_x=0.8,
-                        margin_y=0.35,
-                        grow_x=True,
-                    ),
-                    corner_radius=0.5,
-                    color="hud",
-                    elevate_on_hover=True,
-                    align_x=0.5,
-                    align_y=0.0,
-                    margin_top=1.0,
-                    margin_x=0.5 if is_mobile else 1.5,
-                    grow_x=False,
-                    grow_y=False,
-                )
+        parsed = self._parse_date(raw)
+        if not parsed:
+            return notice(
+                f"'{raw}' is not a date this form understands. Try 10-Jan-2014 or 2014-01-10.",
+                t,
+                tone="error",
+                width=width,
             )
 
-        # Left-aligned Section Title Row
-        form_title_row = rio.Row(
-            rio.Icon(
-                "material/add-circle",
-                fill=rio.Color.from_hex("#3B82F6"),
-                min_width=1.3 if is_mobile else 1.6,
-                min_height=1.3 if is_mobile else 1.6,
-            ),
-            rio.Column(
-                rio.Text(
-                    "Add New Stock or Research Cycle",
-                    font_size=1.0 if is_mobile else 1.2,
-                    font_weight="bold",
-                    overflow="wrap",
-                    min_width=content_width - 2.0,
+        calendar = TradingCalendar()
+        recurring = calendar.resolve_annual_occurrence(parsed, date.today().year)
+        resolved = calendar.resolve_next_trading_day(recurring)
+        rolled = resolved != recurring
+
+        rows = [
+            ("Selected date", parsed.strftime("%d %b %Y"), t.text),
+            ("Annual anchor", recurring.strftime("%d %B"), t.text),
+            ("Resolved session", resolved.strftime("%d %b %Y"), t.text),
+        ]
+
+        return rio.Rectangle(
+            content=rio.Column(
+                rio.Row(
+                    rio.Icon(
+                        "material/event_available" if not rolled else "material/event_repeat",
+                        fill=t.accent,
+                        min_width=0.9,
+                        min_height=0.9,
+                    ),
+                    rio.Text(
+                        "This year's session resolves to the next trading day"
+                        if rolled
+                        else "This date is a trading day this year",
+                        font_size=SIZE_SMALL,
+                        font_weight="bold",
+                        fill=t.text,
+                        overflow="wrap",
+                        min_width=0.0,
+                        grow_x=True,
+                    ),
+                    spacing=0.4,
+                    align_y=0.5,
+                    grow_x=True,
                 ),
-                rio.Text(
-                    "Type a stock symbol or company name with live suggestions dropdown",
-                    font_size=0.75 if is_mobile else 0.85,
-                    fill=COLOR_TEXT_MUTED,
-                    overflow="wrap",
-                    min_width=content_width - 2.0,
-                ),
-                spacing=0.02,
-                align_x=0.0,
+                *[
+                    rio.Row(
+                        rio.Text(
+                            label,
+                            font_size=SIZE_LABEL,
+                            fill=t.text_muted,
+                            overflow="wrap",
+                            min_width=0.0,
+                            grow_x=True,
+                        ),
+                        mono(value, font_size=SIZE_SMALL, font_weight="bold", fill=color),
+                        spacing=0.4,
+                        align_y=0.5,
+                        grow_x=True,
+                    )
+                    for label, value, color in rows
+                ],
+                spacing=0.3,
+                margin=0.7,
                 grow_x=True,
             ),
-            spacing=0.4 if is_mobile else 0.5,
-            align_y=0.5,
-            align_x=0.0,
+            fill=t.accent_soft,
+            stroke_width=HAIRLINE,
+            stroke_color=t.border,
+            corner_radius=0.35,
             grow_x=True,
         )
 
-        # Main Input Form with Debounced Stock Autocomplete
-        form_inputs: rio.Component
+    def _form(self, t: Tokens, width: float, is_mobile: bool) -> rio.Component:
+        field_width = max(8.0, width - 3.0) if is_mobile else max(14.0, (width - 3.0) / 2.0)
+
+        inputs: rio.Component
         if is_mobile:
-            form_inputs = rio.Column(
+            inputs = rio.Column(
                 StockAutocompleteInput(
                     key="manage_cycles_stock_input_mobile",
-                    label="Symbol or name" if is_mobile else "Stock Symbol / Name (e.g. RELIANCE, TCS)",
+                    label="Stock symbol or company name",
                     text=self.bind().stock_input,
                     on_text_change=self._on_stock_input_change,
                     on_select=self._on_stock_selected,
                     grow_x=True,
                 ),
-                rio.TextInput(
-                    key="manage_cycles_date_input_mobile",
-                    label="Reference date" if is_mobile else "Research Date (e.g. 10-Jan-2014)",
-                    text=self.bind().date_input_str,
+                rio.Column(
+                    field_label("Reference date", t),
+                    rio.TextInput(
+                        key="manage_cycles_date_input_mobile",
+                        text=self.bind().date_input_str,
+                        min_width=field_width,
+                        grow_x=True,
+                    ),
+                    helper_text("For example 10-Jan-2014 or 2014-01-10.", t, width=field_width),
+                    spacing=0.22,
+                    align_x=0.0,
                     grow_x=True,
                 ),
-                rio.Button(
-                    "Register Cycle",
-                    icon="material/add",
-                    shape="rounded",
-                    style="major",
-                    color="primary",
-                    min_height=2.2,
-                    is_loading=self.is_submitting,
-                    grow_x=True,
-                    on_press=self._on_add_cycle,
-                ),
-                spacing=0.35,
+                spacing=0.7,
                 grow_x=True,
             )
         else:
-            form_inputs = rio.Row(
+            inputs = rio.Row(
                 StockAutocompleteInput(
                     key="manage_cycles_stock_input_desktop",
-                    label="Symbol or name" if is_mobile else "Stock Symbol / Name (e.g. RELIANCE, TCS)",
+                    label="Stock symbol or company name",
                     text=self.bind().stock_input,
                     on_text_change=self._on_stock_input_change,
                     on_select=self._on_stock_selected,
                     align_y=0.0,
                     grow_x=True,
                 ),
-                rio.TextInput(
-                    key="manage_cycles_date_input_desktop",
-                    label="Reference date" if is_mobile else "Research Date (e.g. 10-Jan-2014)",
-                    text=self.bind().date_input_str,
-                    min_width=12.0,
-                    align_y=0.0,
+                rio.Column(
+                    field_label("Reference date", t),
+                    rio.TextInput(
+                        key="manage_cycles_date_input_desktop",
+                        text=self.bind().date_input_str,
+                        min_width=field_width,
+                        grow_x=True,
+                    ),
+                    helper_text("For example 10-Jan-2014 or 2014-01-10.", t, width=field_width),
+                    spacing=0.22,
+                    align_x=0.0,
                     grow_x=True,
                 ),
-                rio.Button(
-                    "Add Cycle",
-                    icon="material/add",
-                    shape="rounded",
-                    style="major",
-                    color="primary",
-                    min_height=2.6,
-                    min_width=8.0,
-                    align_y=0.0,
-                    is_loading=self.is_submitting,
-                    on_press=self._on_add_cycle,
-                ),
-                spacing=0.6,
+                spacing=0.7,
                 align_y=0.0,
                 grow_x=True,
             )
 
-        form_card = rio.Card(
+        return surface_card(
             rio.Column(
-                form_title_row,
-                rio.Separator(),
-                form_inputs,
-                spacing=0.5 if is_mobile else 0.7,
-                margin=0.6 if is_mobile else 1.0,
+                rio.Column(
+                    rio.Text(
+                        "Add a reference date",
+                        font_size=SIZE_H3,
+                        font_weight="bold",
+                        fill=t.text,
+                        overflow="wrap",
+                        min_width=max(8.0, width - 4.0),
+                    ),
+                    rio.Text(
+                        "The day and month become the annual anchor. Weekends and market "
+                        "holidays resolve to the next trading session.",
+                        font_size=SIZE_SMALL,
+                        fill=t.text_muted,
+                        overflow="wrap",
+                        min_width=max(8.0, width - 4.0),
+                    ),
+                    spacing=0.1,
+                    align_x=0.0,
+                    grow_x=True,
+                ),
+                divider(t),
+                inputs,
+                self._resolution_preview(t, width) or rio.Column(min_height=0.0, grow_x=True),
+                rio.Button(
+                    "Register cycle",
+                    icon="material/add",
+                    shape="rounded",
+                    style="major",
+                    color="primary",
+                    min_height=2.5,
+                    is_loading=self.is_submitting,
+                    grow_x=is_mobile,
+                    on_press=self._on_add_cycle,
+                ),
+                spacing=0.8,
+                grow_x=True,
+            ),
+            t,
+            padding=1.2,
+        )
+
+    def _cycle_row(self, cycle, symbol: str, t: Tokens, width: float, is_mobile: bool) -> rio.Component:
+        cycle_id = cycle.id
+        number = cycle.cycle_number
+        ref = cycle.reference_date.strftime("%d-%b-%Y")
+
+        if is_mobile:
+            return rio.Row(
+                rio.Column(
+                    rio.Text(
+                        f"Cycle {number}",
+                        font_size=SIZE_SMALL,
+                        font_weight="bold",
+                        fill=t.text,
+                    ),
+                    rio.Text(
+                        f"Reference {ref} · recurs {cycle.recurring_formatted}",
+                        font_size=SIZE_LABEL,
+                        fill=t.text_muted,
+                        overflow="wrap",
+                        min_width=0.0,
+                    ),
+                    spacing=0.05,
+                    align_x=0.0,
+                    grow_x=True,
+                ),
+                rio.IconButton(
+                    icon="material/delete",
+                    style="plain-text",
+                    color="danger",
+                    min_size=1.7,
+                    on_press=lambda cid=cycle_id, n=number, s=symbol, r=ref: self._prompt_delete_cycle(cid, n, s, r),
+                    accessibility_label=f"Delete cycle {number}",
+                ),
+                spacing=0.4,
+                align_y=0.5,
+                margin_y=0.3,
+                grow_x=True,
+            )
+
+        return rio.Row(
+            mono(f"#{number}", font_size=SIZE_SMALL, font_weight="bold", fill=t.text, min_width=3.0),
+            rio.Column(
+                rio.Text("Reference date", font_size=SIZE_LABEL, fill=t.text_dim),
+                mono(ref, font_size=SIZE_SMALL, fill=t.text),
+                spacing=0.03,
+                min_width=10.0,
+            ),
+            rio.Column(
+                rio.Text("Annual recurrence", font_size=SIZE_LABEL, fill=t.text_dim),
+                mono(cycle.recurring_formatted, font_size=SIZE_SMALL, fill=t.text),
+                spacing=0.03,
+                min_width=9.0,
+            ),
+            rio.Spacer(),
+            rio.Button(
+                "Delete",
+                icon="material/delete",
+                shape="rounded",
+                style="plain-text",
+                color="danger",
+                min_height=2.0,
+                on_press=lambda cid=cycle_id, n=number, s=symbol, r=ref: self._prompt_delete_cycle(cid, n, s, r),
+            ),
+            spacing=0.6,
+            align_y=0.5,
+            margin_y=0.25,
+            grow_x=True,
+        )
+
+    def _stock_card(self, stock, cycles, t: Tokens, width: float, is_mobile: bool) -> rio.Component:
+        stock_id = stock.id
+        symbol = stock.symbol
+        company = stock.company_name
+        count = len(cycles)
+
+        header = rio.FlowContainer(
+            rio.Column(
+                rio.Row(
+                    rio.Text(
+                        stock.symbol,
+                        font_size=1.15,
+                        font_weight="bold",
+                        fill=t.text,
+                    ),
+                    badge(stock.preferred_exchange.value, t.text_muted, t),
+                    spacing=0.35,
+                    align_y=0.5,
+                ),
+                rio.Text(
+                    stock.company_name,
+                    font_size=SIZE_SMALL,
+                    fill=t.text_muted,
+                    overflow="wrap",
+                    min_width=0.0,
+                ),
+                spacing=0.05,
                 align_x=0.0,
                 grow_x=True,
             ),
-            corner_radius=0.5,
-            color="neutral",
-            margin_x=0.4 if is_mobile else 1.2,
+            rio.Button(
+                "Chart",
+                icon="material/show_chart",
+                shape="rounded",
+                style="minor",
+                color="primary",
+                min_height=2.1,
+                on_press=lambda s=symbol: self.on_navigate("stock_detail", s),
+            ),
+            rio.Button(
+                "Add cycle",
+                icon="material/add",
+                shape="rounded",
+                style="plain-text",
+                color="neutral",
+                min_height=2.1,
+                on_press=lambda sid=stock_id, s=symbol, n=company: self._open_quick_add(sid, s, n),
+            ),
+            rio.IconButton(
+                icon="material/delete_forever",
+                style="plain-text",
+                color="danger",
+                min_size=1.9,
+                on_press=lambda sid=stock_id, s=symbol, n=company, c=count: self._prompt_delete_stock(sid, s, n, c),
+                accessibility_label=f"Remove {symbol}",
+            ),
+            spacing=0.35,
+            row_spacing=0.3,
+            column_spacing=0.35,
+            justify="justify",
+            align_y=0.5,
             grow_x=True,
         )
 
-        # Tracked Stocks Section Header
-        stock_cards: list[rio.Component] = []
-        stock_cards.append(
-            rio.Text(
-                "Tracked stocks and cycles",
-                font_size=1.1 if is_mobile else 1.35,
-                font_weight="bold",
-                overflow="wrap",
-                min_width=content_width,
-                margin_x=0.4 if is_mobile else 1.2,
-                margin_top=0.4,
+        rows: list[rio.Component] = []
+        for index, cycle in enumerate(cycles):
+            if index:
+                rows.append(divider(t))
+            rows.append(self._cycle_row(cycle, symbol, t, width, is_mobile))
+
+        return surface_card(
+            rio.Column(
+                header,
+                divider(t),
+                *rows,
+                spacing=0.0,
+                grow_x=True,
+            ),
+            t,
+            padding=1.0,
+        )
+
+    def _dialog(
+        self,
+        title: str,
+        subtitle: str,
+        body: rio.Component,
+        actions: list[rio.Component],
+        t: Tokens,
+        is_mobile: bool,
+        on_close: Callable[[], None],
+    ) -> rio.Component:
+        return rio.Overlay(
+            rio.Column(
+                rio.Rectangle(
+                    fill=rio.Color.from_hex("#0B1220B8"),
+                    grow_x=True,
+                    grow_y=True,
+                ),
+                rio.Column(
+                    surface_card(
+                        rio.Column(
+                            rio.Row(
+                                rio.Column(
+                                    rio.Text(
+                                        title,
+                                        font_size=SIZE_H3,
+                                        font_weight="bold",
+                                        fill=t.text,
+                                        overflow="wrap",
+                                        min_width=12.0,
+                                    ),
+                                    rio.Text(
+                                        subtitle,
+                                        font_size=SIZE_SMALL,
+                                        fill=t.text_muted,
+                                        overflow="wrap",
+                                        min_width=12.0,
+                                    ),
+                                    spacing=0.1,
+                                    align_x=0.0,
+                                    grow_x=True,
+                                ),
+                                rio.IconButton(
+                                    icon="material/close",
+                                    style="plain-text",
+                                    color="neutral",
+                                    min_size=1.8,
+                                    on_press=on_close,
+                                    accessibility_label="Close",
+                                ),
+                                spacing=0.5,
+                                align_y=0.0,
+                                grow_x=True,
+                            ),
+                            divider(t),
+                            body,
+                            rio.Row(*actions, spacing=0.4, align_y=0.5, grow_x=True),
+                            spacing=0.7,
+                            grow_x=True,
+                        ),
+                        t,
+                        padding=1.2,
+                    ),
+                    align_x=0.5,
+                    align_y=0.5,
+                    margin_x=0.5 if is_mobile else 2.0,
+                    grow_x=True,
+                    grow_y=True,
+                ),
+                spacing=0.0,
+                grow_x=True,
+                grow_y=True,
             )
         )
 
-        if not stocks_map:
-            stock_cards.append(
-                rio.Card(
-                    rio.Column(
-                        rio.Icon("material/inbox", min_width=2.4, min_height=2.4, fill=COLOR_TEXT_DIM),
-                        rio.Text(
-                            "No stocks currently tracked. Use the form above to add one.",
-                            font_size=0.9 if is_mobile else 1.05,
-                            fill=COLOR_TEXT_MUTED,
-                            overflow="wrap",
-                            min_width=content_width - 2.0,
+    # ── Build ──────────────────────────────────────────────────────────────
+
+    def build(self) -> rio.Component:
+        t = tokens(self.session)
+        is_mobile = self.session.window_width < 55.0
+        width = content_width(
+            self.session,
+            rail=0.0 if is_mobile else 15.5,
+            gutter=48 if is_mobile else 128,
+        )
+
+        container = ServiceContainer.get()
+        user = current_user(self.session)
+        all_cycles = container.repository.list_all_cycles(user_id=user.id if user else None)
+
+        stocks: dict[int, tuple[object, list]] = {}
+        for stock, cycle in all_cycles:
+            stocks.setdefault(stock.id, (stock, []))[1].append(cycle)
+
+        header = page_header(
+            "Cycles",
+            "Register a historical reference date, or manage the cycles you already track.",
+            t,
+            width=width,
+            is_mobile=is_mobile,
+        )
+
+        form = self._form(t, width, is_mobile)
+
+        if stocks:
+            cards: list[rio.Component] = [
+                section_heading(
+                    "Tracked stocks",
+                    t,
+                    f"{len(stocks)} stocks · {len(all_cycles)} cycles",
+                    width=width,
+                )
+            ]
+            for stock, cycles in stocks.values():
+                cards.append(self._stock_card(stock, cycles, t, width, is_mobile))
+            tracked: rio.Component = rio.Column(*cards, spacing=0.7, grow_x=True)
+        else:
+            tracked = surface_card(
+                empty_state(
+                    "material/inbox",
+                    "Nothing tracked yet",
+                    "Add a stock and a reference date above, and its annual cycle will appear here.",
+                    t,
+                    width=0.0,
+                ),
+                t,
+            )
+
+        page = rio.Column(
+            header,
+            form,
+            tracked,
+            spacing=0.9,
+            grow_x=True,
+            align_y=0.0,
+            min_width=width,
+            align_x=0.0,
+        )
+
+        components: list[rio.Component] = [page]
+
+        if self.toast_message:
+            components.append(
+                rio.Overlay(
+                    rio.Row(
+                        notice(
+                            self.toast_message,
+                            t,
+                            tone="error" if self.toast_is_error else "success",
                         ),
-                        spacing=0.4,
                         align_x=0.5,
-                        align_y=0.5,
-                        margin=1.5,
-                    ),
-                    corner_radius=0.5,
-                    color="neutral",
-                    margin_x=0.4 if is_mobile else 1.2,
-                    grow_x=True,
+                        margin_top=1.0,
+                        margin_x=0.5 if is_mobile else 1.5,
+                        grow_x=False,
+                    )
                 )
             )
-        else:
-            for stock_id, (stk, cyc_list) in stocks_map.items():
-                cycles_rows: list[rio.Component] = []
-                for c in cyc_list:
-                    c_id = c.id
-                    c_num = c.cycle_number
-                    c_sym = stk.symbol
-                    c_ref = c.reference_date.strftime("%d-%b-%Y")
 
-                    if is_mobile:
-                        cycles_rows.append(
-                            rio.Card(
-                                rio.Column(
-                                    rio.Row(
-                                        rio.Text(f"Cycle {c.cycle_number}", font_weight="bold", font_size=0.88),
-                                        rio.Spacer(),
-                                        rio.Button(
-                                            "Delete",
-                                            icon="material/delete",
-                                            shape="rounded",
-                                            style="plain-text",
-                                            color="danger",
-                                            on_press=lambda cid=c_id, cnum=c_num, csym=c_sym, cref=c_ref: self._prompt_delete_cycle(cid, cnum, csym, cref),
-                                        ),
-                                        align_y=0.5,
-                                        grow_x=True,
-                                    ),
-                                    rio.Row(
-                                        rio.Text(f"Ref Date: {c_ref}", font_size=0.75, fill=COLOR_TEXT_MUTED),
-                                        rio.Spacer(),
-                                        rio.Text(f"Recur: {c.recurring_formatted}", font_size=0.75, fill=COLOR_TEXT_DIM),
-                                        align_y=0.5,
-                                        grow_x=True,
-                                    ),
-                                    spacing=0.2,
-                                    margin=0.4,
-                                    grow_x=True,
-                                ),
-                                corner_radius=0.3,
-                                color="hud",
-                                grow_x=True,
-                            )
-                        )
-                    else:
-                        cycles_rows.append(
-                            rio.Card(
-                                rio.Row(
-                                    rio.Text(f"Cycle {c.cycle_number}", font_weight="bold", font_size=0.95, min_width=6.0),
-                                    rio.Column(
-                                        rio.Text("Original Research Date", font_size=0.72, fill=COLOR_TEXT_DIM),
-                                        rio.Text(c_ref, font_size=0.92, font_weight="bold"),
-                                        min_width=12.0,
-                                        spacing=0.03,
-                                    ),
-                                    rio.Column(
-                                        rio.Text("Annual Recurrence", font_size=0.72, fill=COLOR_TEXT_DIM),
-                                        rio.Text(c.recurring_formatted, font_size=0.92, font_weight="bold"),
-                                        min_width=10.0,
-                                        spacing=0.03,
-                                    ),
-                                    rio.Spacer(),
-                                    rio.Button(
-                                        "Delete Cycle",
-                                        icon="material/delete",                                        shape="rounded",
-                                        style="plain-text",
-                                        color="danger",
-                                        min_height=2.2,
-                                        on_press=lambda cid=c_id, cnum=c_num, csym=c_sym, cref=c_ref: self._prompt_delete_cycle(cid, cnum, csym, cref),
-                                    ),
-                                    spacing=0.6,
-                                    align_y=0.5,
-                                    margin_x=0.8,
-                                    margin_y=0.35,
-                                    grow_x=True,
-                                ),
-                                corner_radius=0.4,
-                                color="hud",
-                                grow_x=True,
-                            )
-                        )
-
-                stk_id = stk.id
-                stk_sym = stk.symbol
-                stk_name = stk.company_name
-                stk_count = len(cyc_list)
-
-                exchange_badge = rio.Card(
-                    rio.Text(
-                        stk.preferred_exchange.value,
-                        font_size=0.72,
-                        font_weight="bold",
-                        fill=rio.Color.from_hex("#60A5FA"),
-                        margin_x=0.45,
-                        margin_y=0.1,
-                    ),
-                    corner_radius=0.25,
-                    color="hud",
-                    grow_x=False,
-                    grow_y=False,
-                    align_x=0.0,
-                    align_y=0.5,
-                )
-
-                card_header: rio.Component
-                if is_mobile:
-                    card_header = rio.Column(
-                        rio.Row(
-                            rio.Row(
-                                rio.Text(stk.symbol, font_size=1.1, font_weight="bold"),
-                                exchange_badge,
-                                spacing=0.3,
-                                align_y=0.5,
-                                align_x=0.0,
-                                grow_x=False,
-                            ),
-                            rio.Spacer(),
-                            rio.Button(
-                                "Add Cycle",
-                                icon="material/add",
-                                shape="rounded",
-                                style="minor",
-                                color="success",
-                                min_height=1.9,
-                                on_press=lambda sid=stk_id, sym=stk_sym, name=stk_name: self._open_quick_add(sid, sym, name),
-                            ),
-                            align_y=0.5,
-                            grow_x=True,
+        if self.pending_delete_type and self.pending_delete_id is not None:
+            components.append(
+                self._dialog(
+                    "Delete this?",
+                    self.pending_delete_name,
+                    rio.Column(
+                        rio.Text(
+                            self.pending_delete_details,
+                            font_size=SIZE_SMALL,
+                            fill=t.text_muted,
+                            overflow="wrap",
+                            min_width=0.0 if is_mobile else 22.0,
                         ),
-                        rio.Text(stk.company_name[:24], font_size=0.75, fill=COLOR_TEXT_MUTED),
-                        rio.Row(
-                            rio.Button(
-                                "View Chart",
-                                icon="material/show-chart",
-                                shape="rounded",
-                                style="minor",
-                                color="primary",
-                                min_height=2.0,
-                                grow_x=True,
-                                on_press=lambda s=stk_sym: self.on_navigate("stock_detail", s),
-                            ),
-                            rio.Button(
-                                "Remove Stock",
-                                icon="material/delete-forever",
-                                shape="rounded",
-                                style="plain-text",
-                                color="danger",
-                                min_height=2.0,
-                                grow_x=True,
-                                on_press=lambda sid=stk_id, sym=stk_sym, name=stk_name, cnt=stk_count: self._prompt_delete_stock(sid, sym, name, cnt),
-                            ),
-                            spacing=0.3,
-                            grow_x=True,
-                        ),
-                        spacing=0.25,
+                        spacing=0.3,
                         grow_x=True,
-                    )
-                else:
-                    card_header = rio.Row(
-                        rio.Row(
-                            rio.Text(stk.symbol, font_size=1.35, font_weight="bold"),
-                            exchange_badge,
-                            spacing=0.4,
-                            align_y=0.5,
-                            align_x=0.0,
-                            grow_x=False,
-                        ),
-                        rio.Text(f"— {stk.company_name}", font_size=0.9, fill=COLOR_TEXT_MUTED, align_y=0.5),
-                        rio.Spacer(),
+                    ),
+                    [
                         rio.Button(
-                            "Add Cycle",
-                            icon="material/add",
-                            shape="rounded",
-                            style="minor",
-                            color="success",
-                            min_height=2.4,
-                            on_press=lambda sid=stk_id, sym=stk_sym, name=stk_name: self._open_quick_add(sid, sym, name),
-                        ),
-                        rio.Button(
-                            "View Chart",
-                            icon="material/show-chart",
-                            shape="rounded",
-                            style="minor",
-                            color="primary",
-                            min_height=2.4,
-                            on_press=lambda s=stk_sym: self.on_navigate("stock_detail", s),
-                        ),
-                        rio.Button(
-                            "Remove Stock",
-                            icon="material/delete-forever",
+                            "Cancel",
                             shape="rounded",
                             style="plain-text",
+                            color="neutral",
+                            min_height=2.3,
+                            on_press=self._cancel_delete,
+                        ),
+                        rio.Spacer(),
+                        rio.Button(
+                            "Delete",
+                            icon="material/delete_forever",
+                            shape="rounded",
+                            style="major",
                             color="danger",
-                            min_height=2.4,
-                            on_press=lambda sid=stk_id, sym=stk_sym, name=stk_name, cnt=stk_count: self._prompt_delete_stock(sid, sym, name, cnt),
+                            min_height=2.3,
+                            on_press=self._confirm_delete,
                         ),
-                        spacing=0.4,
-                        align_y=0.5,
-                        grow_x=True,
-                    )
-
-                card = rio.Card(
-                    rio.Column(
-                        card_header,
-                        rio.Separator(),
-                        *cycles_rows,
-                        spacing=0.35,
-                        margin=0.6 if is_mobile else 0.9,
-                        grow_x=True,
-                    ),
-                    corner_radius=0.5,
-                    color="neutral",
-                    margin_x=0.4 if is_mobile else 1.2,
-                    grow_x=True,
-                )
-                stock_cards.append(card)
-
-        # Base Page Content
-        page_layout = rio.Column(
-            header,
-            form_card,
-            *stock_cards,
-            spacing=0.6 if is_mobile else 0.8,
-            grow_x=True,
-            margin_bottom=1.5,
-        )
-
-        components: list[rio.Component] = [page_layout]
-
-        # Sticky Floating Toast Overlay (floats on top regardless of scroll position)
-        if toast_overlay is not None:
-            components.append(toast_overlay)
-
-        # Centered Full-Screen Dimmed Backdrop Modals
-        if self.pending_delete_type and self.pending_delete_id is not None:
-            # Centered Deletion Modal Dialog Box
-            deletion_modal = rio.Overlay(
-                rio.Card(
-                    rio.Card(
-                        rio.Column(
-                            rio.Row(
-                                rio.Icon("material/warning", fill=COLOR_DOWN_STRONG, min_width=1.8, min_height=1.8),
-                                rio.Column(
-                                    rio.Text(
-                                        f"Confirm Deletion",
-                                        font_size=1.2 if is_mobile else 1.4,
-                                        font_weight="bold",
-                                        fill=COLOR_DOWN_STRONG,
-                                    ),
-                                    rio.Text(self.pending_delete_name, font_size=1.0, font_weight="bold"),
-                                    spacing=0.04,
-                                ),
-                                spacing=0.4,
-                                align_y=0.5,
-                            ),
-                            rio.Separator(),
-                            rio.Text(self.pending_delete_details, font_size=0.88, fill=COLOR_TEXT_MUTED),
-                            rio.Row(
-                                rio.Button(
-                                    "Cancel",
-                                    icon="material/close",
-                                    shape="rounded",
-                                    style="minor",
-                                    color="danger",
-                                    min_height=2.4,
-                                    min_width=6.5,
-                                    grow_x=is_mobile,
-                                    on_press=self._cancel_delete,
-                                ),
-                                rio.Spacer(),
-                                rio.Button(
-                                    "Confirm & Permanently Delete",
-                                    icon="material/delete-forever",
-                                    shape="rounded",
-                                    style="major",
-                                    color="danger",
-                                    min_height=2.4,
-                                    grow_x=is_mobile,
-                                    on_press=self._confirm_delete,
-                                ),
-                                spacing=0.4,
-                                align_y=0.5,
-                                grow_x=True,
-                            ),
-                            spacing=0.6,
-                            margin=1.0,
-                            grow_x=True,
-                        ),
-                        corner_radius=0.6,
-                        color="neutral",
-                        min_width=0.0,
-                        align_x=0.5,
-                        align_y=0.5,
-                    ),
-                    color="hud",
-                    align_x=0.5,
-                    align_y=0.5,
-                    grow_x=True,
-                    grow_y=True,
+                    ],
+                    t,
+                    is_mobile,
+                    self._cancel_delete,
                 )
             )
-            components.append(deletion_modal)
 
         if self.quick_add_stock_id is not None:
-            # Centered Quick Add Cycle Modal Dialog Box
-            quick_add_modal = rio.Overlay(
-                rio.Card(
-                    rio.Card(
-                        rio.Column(
-                            rio.Row(
-                                rio.Icon("material/add-circle", fill=COLOR_UP_STRONG, min_width=1.8, min_height=1.8),
-                                rio.Column(
-                                    rio.Text(
-                                        f"Add New Research Cycle",
-                                        font_size=1.2 if is_mobile else 1.4,
-                                        font_weight="bold",
-                                    ),
-                                    rio.Text(f"{self.quick_add_stock_symbol} ({self.quick_add_stock_name})", font_size=0.95, fill=COLOR_TEXT_MUTED),
-                                    spacing=0.04,
-                                ),
-                                spacing=0.4,
-                                align_y=0.5,
-                            ),
-                            rio.Separator(),
-                            rio.TextInput(
-                                label="Research Anchor Date (e.g. 10-Jan-2018, 2018-01-10)",
-                                text=self.bind().quick_add_date_str,
-                                min_width=0.0,
-                                grow_x=True,
-                            ),
-                            rio.Text(self.quick_add_error, font_size=0.85, font_weight="bold", fill=COLOR_DOWN_STRONG) if self.quick_add_error else rio.Spacer(),
-                            rio.Row(
-                                rio.Button(
-                                    "Cancel",
-                                    icon="material/close",
-                                    shape="rounded",
-                                    style="minor",
-                                    color="danger",
-                                    min_height=2.4,
-                                    min_width=6.5,
-                                    grow_x=is_mobile,
-                                    on_press=self._close_quick_add,
-                                ),
-                                rio.Spacer(),
-                                rio.Button(
-                                    "Register Cycle",
-                                    icon="material/check",
-                                    shape="rounded",
-                                    style="major",
-                                    color="success",
-                                    min_height=2.4,
-                                    grow_x=is_mobile,
-                                    is_loading=self.is_submitting,
-                                    on_press=self._on_confirm_quick_add,
-                                ),
-                                spacing=0.4,
-                                align_y=0.5,
-                                grow_x=True,
-                            ),
-                            spacing=0.6,
-                            margin=1.0,
+            components.append(
+                self._dialog(
+                    "Add a research cycle",
+                    f"{self.quick_add_stock_symbol} · {self.quick_add_stock_name}",
+                    rio.Column(
+                        rio.TextInput(
+                            label="Research date",
+                            text=self.bind().quick_add_date_str,
+                            min_width=0.0 if is_mobile else 22.0,
                             grow_x=True,
                         ),
-                        corner_radius=0.6,
-                        color="neutral",
-                        min_width=0.0,
-                        align_x=0.5,
-                        align_y=0.5,
+                        helper_text(
+                            "The day and month become the annual anchor.",
+                            t,
+                            width=16.0 if is_mobile else 22.0,
+                        ),
+                        notice(self.quick_add_error, t, tone="error")
+                        if self.quick_add_error
+                        else rio.Column(min_height=0.0, grow_x=True),
+                        spacing=0.5,
+                        grow_x=True,
                     ),
-                    color="hud",
-                    align_x=0.5,
-                    align_y=0.5,
-                    grow_x=True,
-                    grow_y=True,
+                    [
+                        rio.Button(
+                            "Cancel",
+                            shape="rounded",
+                            style="plain-text",
+                            color="neutral",
+                            min_height=2.3,
+                            on_press=self._close_quick_add,
+                        ),
+                        rio.Spacer(),
+                        rio.Button(
+                            "Add cycle",
+                            icon="material/check",
+                            shape="rounded",
+                            style="major",
+                            color="primary",
+                            min_height=2.3,
+                            is_loading=self.is_submitting,
+                            on_press=self._on_confirm_quick_add,
+                        ),
+                    ],
+                    t,
+                    is_mobile,
+                    self._close_quick_add,
                 )
             )
-            components.append(quick_add_modal)
 
-        return rio.Column(
-            *components,
-            grow_x=True,
-            # Without `align_x` Rio wraps this in a stretching `align-outer`,
-            # which lets a wide child widen the whole page.
-            align_x=0.0,
-            min_width=content_width,
-        )
+        return rio.Column(*components, grow_x=True, align_x=0.0)

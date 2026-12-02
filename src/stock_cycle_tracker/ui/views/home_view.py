@@ -1,12 +1,14 @@
 """Landing page.
 
-A centred hero over a dimmed stock photo, then three numbered steps that explain
-what the product does. Every card uses the shared `surface_card` treatment, so
-hover behaviour is identical to the rest of the app.
+The page has to answer one question in a few seconds: what does this product
+actually do? So it opens with the claim, then immediately shows a worked
+example — a real cycle record rendered with the same primitives the dashboard
+uses. The example is labelled as illustrative, because inventing a live price
+would be a lie.
 
-Motion is hover-only: cards lift and brighten on pointer-over, and the primary
-action has a ripple. Nothing autoplays, so `prefers-reduced-motion` users lose
-nothing but the lift.
+Structure: a two-column hero (copy left, product preview right), a three-step
+method strip, and a trust line. On a phone the columns stack and the preview
+keeps its own proportions.
 """
 
 from __future__ import annotations
@@ -15,337 +17,495 @@ from typing import Callable
 
 import rio
 
-from stock_cycle_tracker.ui.design import TRANSITION_BASE
-from stock_cycle_tracker.ui.theme import (
-    COLOR_ACCENT,
-    COLOR_BORDER,
-    COLOR_SURFACE_CARD,
-    COLOR_SURFACE_HOVER,
-    COLOR_TEXT_DIM,
-    COLOR_TEXT_MUTED,
-)
 from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
+from stock_cycle_tracker.ui.design import (
+    HAIRLINE,
+    SIZE_BODY,
+    SIZE_H3,
+    SIZE_LABEL,
+    SIZE_SMALL,
+    TRANSITION_BASE,
+    badge,
+    content_width,
+    divider,
+    eyebrow,
+    mono,
+)
+from stock_cycle_tracker.ui.theme import Tokens, tokens
 
+# The worked example. Every figure here is illustrative and labelled as such on
+# screen; nothing is presented as a live quote.
+_EXAMPLE = {
+    "symbol": "RELIANCE",
+    "company": "Reliance Industries",
+    "research_date": "10 Jan 2014",
+    "resolved_date": "12 Jan 2026",
+    "reference_high": "1,300.00",
+    "current": "1,170.00",
+    "change": "-10.00%",
+    "bucket": "Downside 5–10%",
+}
 
 
 class HomeView(rio.Component):
-    """Responsive hero landing page."""
+    """Landing page: claim, worked example, method, trust."""
 
     on_open_signin: Callable[[], None]
     on_open_signup: Callable[[], None]
     on_quick_demo: Callable[[], None]
 
-    def _fact(self, icon: str, label: str, is_mobile: bool) -> rio.Component:
-        """One fact in the strip: icon + label, no decoration."""
-        return rio.Row(
-            rio.Icon(icon, fill=COLOR_ACCENT, min_width=0.85, min_height=0.85),
-            rio.Text(
-                label,
-                font_size=0.72 if is_mobile else 0.78,
-                fill=COLOR_TEXT_MUTED,
-                overflow="wrap",
-                # Wide enough for the longest label ("Multi-timeframe charts")
-                # so it wraps at the space instead of mid-word.
-                min_width=9.5,
+    # ── Pieces ─────────────────────────────────────────────────────────────
+
+    def _nav(self, t: Tokens, is_mobile: bool) -> rio.Component:
+        """The top bar: identity, the two anchors, and the account actions."""
+        brand = rio.Row(
+            rio.Rectangle(
+                content=rio.Icon(
+                    "material/candlestick_chart",
+                    fill=t.surface,
+                    min_width=0.85,
+                    min_height=0.85,
+                ),
+                fill=t.accent,
+                corner_radius=0.22,
+                margin=0.24,
             ),
-            spacing=0.2,
+            rio.Text(
+                "Stock Cycle Tracker",
+                font_size=SIZE_BODY,
+                font_weight="bold",
+                fill=t.text,
+                overflow="nowrap",
+            ),
+            spacing=0.4,
             align_y=0.5,
+            grow_x=False,
         )
+
+        if is_mobile:
+            return rio.Row(
+                brand,
+                rio.Spacer(),
+                rio.Button(
+                    "Sign in",
+                    style="plain-text",
+                    color="primary",
+                    min_height=2.0,
+                    on_press=self.on_open_signin,
+                ),
+                spacing=0.3,
+                align_y=0.5,
+                margin_x=0.7,
+                margin_y=0.5,
+                grow_x=True,
+            )
+
+        return rio.Row(
+            brand,
+            rio.Spacer(),
+            # A real anchor, not a button with no handler: the method block is
+            # below the hero and carries a matching `ScrollTarget`.
+            rio.Link(
+                rio.Text("How it works", font_size=SIZE_SMALL, fill=t.text_muted),
+                "#method",
+            ),
+            rio.Button(
+                "Sign in",
+                style="plain-text",
+                color="primary",
+                min_height=2.0,
+                on_press=self.on_open_signin,
+            ),
+            rio.Button(
+                "Create account",
+                shape="rounded",
+                style="major",
+                color="primary",
+                min_height=2.2,
+                on_press=self.on_open_signup,
+            ),
+            spacing=0.5,
+            align_y=0.5,
+            margin_x=1.6,
+            margin_y=0.6,
+            grow_x=True,
+        )
+
+    def _preview(self, t: Tokens, width: float) -> rio.Component:
+        """A worked cycle record, built from the same primitives as the app."""
+        inner_width = max(8.0, width - 3.0)
+
+        header = rio.Row(
+            rio.Column(
+                rio.Row(
+                    rio.Text(
+                        _EXAMPLE["symbol"],
+                        font_size=1.15,
+                        font_weight="bold",
+                        fill=t.text,
+                    ),
+                    badge("NSE", t.text_muted, t),
+                    spacing=0.35,
+                    align_y=0.5,
+                ),
+                rio.Text(
+                    _EXAMPLE["company"],
+                    font_size=SIZE_SMALL,
+                    fill=t.text_muted,
+                    overflow="wrap",
+                    min_width=inner_width - 6.0,
+                ),
+                spacing=0.05,
+                align_x=0.0,
+                grow_x=True,
+            ),
+            rio.Column(
+                mono(
+                    f"₹{_EXAMPLE['current']}",
+                    font_size=1.2,
+                    font_weight="bold",
+                    fill=t.text,
+                ),
+                rio.Row(
+                    rio.Icon("material/arrow_downward", fill=t.down, min_width=0.75, min_height=0.75),
+                    mono(_EXAMPLE["change"], font_size=SIZE_SMALL, font_weight="bold", fill=t.down),
+                    spacing=0.15,
+                    align_y=0.5,
+                ),
+                spacing=0.05,
+                align_x=1.0,
+            ),
+            spacing=0.6,
+            align_y=0.0,
+            grow_x=True,
+        )
+
+        def _row(label: str, value: str, *, strong: bool = False) -> rio.Component:
+            return rio.Row(
+                rio.Text(
+                    label,
+                    font_size=SIZE_SMALL,
+                    fill=t.text_muted,
+                    overflow="wrap",
+                    min_width=inner_width - 8.0,
+                    grow_x=True,
+                ),
+                mono(
+                    value,
+                    font_size=SIZE_SMALL,
+                    font_weight="bold" if strong else "normal",
+                    fill=t.text if strong else t.text_muted,
+                ),
+                spacing=0.4,
+                align_y=0.5,
+                grow_x=True,
+            )
+
+        return rio.Rectangle(
+            content=rio.Column(
+                rio.Row(
+                    rio.Text(
+                        "ILLUSTRATIVE RECORD",
+                        font_size=SIZE_LABEL,
+                        font_weight="bold",
+                        fill=t.text_dim,
+                        all_caps=True,
+                        grow_x=True,
+                    ),
+                    rio.Icon("material/science", fill=t.text_dim, min_width=0.8, min_height=0.8),
+                    spacing=0.3,
+                    align_y=0.5,
+                    grow_x=True,
+                ),
+                divider(t),
+                header,
+                divider(t),
+                _row("Research date", _EXAMPLE["research_date"]),
+                _row("Resolved session", _EXAMPLE["resolved_date"]),
+                _row("Reference high", f"₹{_EXAMPLE['reference_high']}", strong=True),
+                divider(t),
+                rio.Row(
+                    badge(_EXAMPLE["bucket"], t.down, t, icon="material/trending_down"),
+                    rio.Spacer(),
+                    rio.Text(
+                        "vs reference high",
+                        font_size=SIZE_LABEL,
+                        fill=t.text_dim,
+                    ),
+                    spacing=0.3,
+                    align_y=0.5,
+                    grow_x=True,
+                ),
+                spacing=0.55,
+                margin=1.1,
+                grow_x=True,
+                align_y=0.0,
+            ),
+            fill=t.surface,
+            stroke_width=HAIRLINE,
+            stroke_color=t.border,
+            corner_radius=0.5,
+            shadow_radius=1.2,
+            shadow_offset_y=0.35,
+            shadow_color=t.shadow,
+            min_width=width,
+            grow_x=True,
+            # The hero row aligns its children to the top, so the card keeps its
+            # natural height instead of stretching to the copy column's height.
+            align_y=0.0,
+        )
+
+    def _step(self, number: str, title: str, body: str, t: Tokens, width: float) -> rio.Component:
+        return rio.Column(
+            rio.Row(
+                rio.Rectangle(
+                    content=mono(
+                        number,
+                        font_size=SIZE_LABEL,
+                        font_weight="bold",
+                        fill=t.accent,
+                    ),
+                    fill=t.accent_soft,
+                    corner_radius=0.2,
+                    margin_x=0.35,
+                    margin_y=0.15,
+                ),
+                rio.Text(
+                    title,
+                    font_size=SIZE_H3,
+                    font_weight="bold",
+                    fill=t.text,
+                    overflow="wrap",
+                    min_width=0.0,
+                    grow_x=True,
+                ),
+                spacing=0.45,
+                align_y=0.5,
+                grow_x=True,
+            ),
+            rio.Text(
+                body,
+                font_size=SIZE_SMALL,
+                fill=t.text_muted,
+                overflow="wrap",
+                min_width=width,
+            ),
+            spacing=0.35,
+            align_x=0.0,
+            grow_x=True,
+        )
+
+    # ── Build ──────────────────────────────────────────────────────────────
 
     def build(self) -> rio.Component:
-        is_mobile = self.session.window_width < 50.0
-        is_small_mobile = self.session.window_width < 32.0
+        t = tokens(self.session)
+        is_mobile = self.session.window_width < 62.0
+        is_narrow = self.session.window_width < 40.0
 
-        # ── Label ──
-        label = rio.Text(
-            "ANNUAL CYCLE ANALYSIS",
-            font_size=0.62 if is_mobile else 0.68,
-            font_weight="bold",
-            fill=COLOR_ACCENT,
-            align_x=0.5,
+        width = content_width(self.session, gutter=48 if is_mobile else 128)
+        # The hero is two columns on desktop, so the copy gets a share of it.
+        copy_width = width if is_mobile else max(20.0, width * 0.52)
+        preview_width = width if is_mobile else max(18.0, width * 0.42)
+
+        headline_size = 1.9 if is_narrow else (2.2 if is_mobile else 2.9)
+
+        copy = rio.Column(
+            eyebrow("Annual cycle analysis", t),
+            rio.Text(
+                "Discover how stocks behave around the same date, every year.",
+                font_size=headline_size,
+                font_weight="bold",
+                fill=t.text,
+                overflow="wrap",
+                min_width=copy_width,
+            ),
+            rio.Text(
+                "Track recurring annual market cycles by comparing today's price against "
+                "the high of a historical reference day. Weekends and market holidays "
+                "resolve to the next trading session automatically.",
+                font_size=SIZE_BODY if is_mobile else 1.0,
+                fill=t.text_muted,
+                overflow="wrap",
+                min_width=copy_width,
+            ),
+            spacing=0.55,
+            align_x=0.0,
+            grow_x=True,
         )
 
-        # ── Headline ──
-        title_size = 1.5 if is_small_mobile else (1.9 if is_mobile else 2.6)
-        headline = rio.Column(
-            rio.Text("Track recurring", font_size=title_size, font_weight="bold", align_x=0.5),
-            rio.Text("annual stock cycles", font_size=title_size, font_weight="bold", align_x=0.5),
-            spacing=0.02,
-            align_x=0.5,
-        )
-
-        # ── One sentence of explanation ──
-        # A Text with `overflow="wrap"` shrinks to its longest word unless it is
-        # given a width. `window_width` is in font-height units, so it is
-        # converted to pixels before being used as a width.
-        px_per_unit = self.session.pixels_per_font_height or 16.0
-        viewport_px = self.session.window_width * px_per_unit
-        # Leave room for the page margins and the card padding on both sides.
-        content_width = max(12.0, (viewport_px - (56 if is_mobile else 160)) / px_per_unit)
-
-        subtitle = rio.Text(
-            "Compare today's price against the high of a historical reference date, "
-            "resolved to the next trading day.",
-            font_size=0.74 if is_mobile else 0.9,
-            fill=COLOR_TEXT_MUTED,
-            align_x=0.5,
-            overflow="wrap",
-            min_width=content_width,
-        )
-
-        # ── Actions ──
-        btn_height = 2.4 if is_mobile else 2.6
         primary = rio.Button(
-            "Create an account",
-            icon="material/person-add",
+            "Explore the demo" if demo_login_enabled() else "Create an account",
+            icon="material/arrow_forward",
             shape="rounded",
             style="major",
             color="primary",
-            min_height=btn_height,
+            min_height=2.6,
             grow_x=is_mobile,
-            on_press=self.on_open_signup,
+            on_press=self.on_quick_demo if demo_login_enabled() else self.on_open_signup,
         )
         secondary = rio.Button(
-            "Sign in",
-            icon="material/login",
+            "Create account" if demo_login_enabled() else "Sign in",
             shape="rounded",
             style="minor",
             color="primary",
-            min_height=btn_height,
+            min_height=2.6,
             grow_x=is_mobile,
-            on_press=self.on_open_signin,
+            on_press=self.on_open_signup if demo_login_enabled() else self.on_open_signin,
         )
 
-        actions: rio.Component
-        if is_mobile:
-            actions = rio.Column(primary, secondary, spacing=0.25, grow_x=True)
-        else:
-            actions = rio.Row(primary, secondary, spacing=0.35, align_x=0.5)
+        actions: rio.Component = (
+            rio.Column(primary, secondary, spacing=0.3, grow_x=True)
+            if is_mobile
+            else rio.Row(primary, secondary, spacing=0.4, align_y=0.5)
+        )
 
-        # ── Demo entry ──
-        # A quiet text button, not a third filled button. It only exists when
-        # the deployment sets ENABLE_DEMO_LOGIN=1, so a production build shows
-        # nothing here.
-        demo_link: rio.Component
-        if demo_login_enabled():
-            demo_link = rio.Row(
-                rio.Button(
-                    "Explore the demo account",
-                    style="plain-text",
-                    color="primary",
-                    on_press=self.on_quick_demo,
-                ),
-                align_x=0.5,
-                grow_x=True,
-            )
-        else:
-            demo_link = rio.Column(min_height=0.0, grow_x=True)
-
-        # ── Facts strip ──
-        facts = [
-            self._fact("material/history-toggle-off", "Annual recurrence", is_mobile),
-            self._fact("material/candlestick-chart", "Multi-timeframe charts", is_mobile),
-            self._fact("material/security", "Stored locally", is_mobile),
-        ]
-        facts_strip: rio.Component
-        if is_mobile:
-            # A Grid with an odd number of items centres the last one under the
-            # first column, which reads as a misalignment. A column of centred
-            # rows is predictable at any count.
-            facts_strip = rio.Column(
-                *(
-                    rio.Row(fact, align_x=0.5, grow_x=True)
-                    for fact in facts
-                ),
-                spacing=0.25,
-                align_x=0.5,
-                grow_x=True,
-            )
-        else:
-            facts_strip = rio.Row(*facts, spacing=1.4, align_x=0.5, align_y=0.5)
-
-        footer_line = rio.Row(
-            rio.Text(
-                "Data stays on your machine"
-                if is_mobile
-                else "All data stored locally in SQLite  ·  No telemetry",
-                font_size=0.64 if is_mobile else 0.7,
-                fill=COLOR_TEXT_DIM,
-            ),
-            align_x=0.5,
+        facts = rio.FlowContainer(
+            *[
+                rio.Row(
+                    rio.Icon(icon, fill=t.text_dim, min_width=0.8, min_height=0.8),
+                    rio.Text(
+                        label,
+                        font_size=SIZE_LABEL,
+                        fill=t.text_muted,
+                        overflow="wrap",
+                        min_width=0.0,
+                    ),
+                    spacing=0.25,
+                    align_y=0.5,
+                )
+                for icon, label in [
+                    ("material/history_toggle_off", "Annual recurrence"),
+                    ("material/candlestick_chart", "Multi-timeframe charts"),
+                    ("material/lock", "Local SQLite storage"),
+                ]
+            ],
+            spacing=0.9,
+            row_spacing=0.3,
+            column_spacing=0.9,
+            justify="left",
+            align_y=0.5,
             grow_x=True,
         )
-        # ── Hero ──
-        # The content block keeps its natural height. The page column below
-        # claims the viewport and centres everything, so the first screen is a
-        # complete composition instead of a block pinned to the top.
-        hero = rio.Column(
-            label,
-            headline,
-            subtitle,
+
+        hero_left = rio.Column(
+            copy,
             actions,
-            demo_link,
-            rio.Column(min_height=0.5 if is_mobile else 0.9, grow_x=True),
-            facts_strip,
-            footer_line,
-            spacing=0.5 if is_mobile else 0.7,
-            margin_x=0.6 if is_mobile else 2.0,
-            align_x=0.5,
-            # Without a floor the wrapped text collapses to one word per line.
-            min_width=self.session.window_width - (1.2 if is_mobile else 4.0),
+            facts,
+            spacing=0.8,
+            align_x=0.0,
+            grow_x=True,
         )
 
-        # ── Steps ──
-        # Rendered as a single column of rows rather than three side-by-side
-        # cards. A Row of cards reported a content width larger than the
-        # viewport and widened the whole page; a column cannot.
+        hero: rio.Component
+        if is_mobile:
+            hero = rio.Column(
+                hero_left,
+                self._preview(t, width),
+                spacing=1.2,
+                align_x=0.0,
+                grow_x=True,
+            )
+        else:
+            hero = rio.Row(
+                hero_left,
+                self._preview(t, preview_width),
+                proportions=[1.15, 1.0],
+                spacing=2.0,
+                align_y=0.0,
+                grow_x=True,
+            )
+
+        # ── Method ──
+        step_width = width if is_mobile else max(12.0, (width - 2.4) / 3.0)
         steps = [
-            (
+            self._step(
                 "01",
-                "Add a reference date",
-                "Pick a stock and a historically significant date. The day and month become the annual anchor.",
+                "Choose a reference date",
+                "Pick a stock and a historically significant date. Its day and month become the annual anchor.",
+                t,
+                step_width,
             ),
-            (
+            self._step(
                 "02",
-                "The engine resolves the trading day",
-                "A weekend or market holiday rolls forward to the next session, and that day's high becomes the reference.",
+                "The session resolves",
+                "A weekend or market holiday rolls forward to the next trading session, and that day's high becomes the reference.",
+                t,
+                step_width,
             ),
-            (
+            self._step(
                 "03",
                 "Track the cycle",
-                "See the percentage change against the reference high, bucketed from +5% to below -20%.",
+                "Compare the current price against the reference high and read the move in the existing percentage buckets.",
+                t,
+                step_width,
             ),
         ]
 
-        step_rows = []
-        for number, title, body in steps:
-            # On a phone the number sits above the text; a Row of number + text
-            # forced the card wider than the viewport. On desktop the three
-            # cards sit side by side, each one third of the content width.
-            if is_mobile:
-                text_width = content_width - 1.6
-                inner: rio.Component = rio.Column(
-                    rio.Text(number, font_size=0.72, font_weight="bold", fill=COLOR_ACCENT),
-                    rio.Text(
-                        title,
-                        font_size=0.9,
-                        font_weight="bold",
-                        overflow="wrap",
-                        min_width=text_width,
-                    ),
-                    rio.Text(
-                        body,
-                        font_size=0.76,
-                        fill=COLOR_TEXT_MUTED,
-                        overflow="wrap",
-                        min_width=text_width,
-                    ),
-                    spacing=0.2,
-                    margin=0.8,
-                    align_x=0.0,
-                    grow_x=True,
-                    min_width=0,
-                )
-                card_width = 0
-            else:
-                col_w = max(8.0, (content_width - 1.0) / 3.0)
-                # The card holds the number (1.6), the gap (0.6) and the padding
-                # (1.6) besides the text, so the text gets what is left.
-                text_width = max(6.0, col_w - 4.2)
-                inner = rio.Row(
-                    rio.Text(
-                        number,
-                        font_size=0.72,
-                        font_weight="bold",
-                        fill=COLOR_ACCENT,
-                        min_width=1.6,
-                    ),
-                    rio.Column(
-                        rio.Text(
-                            title,
-                            font_size=0.9,
-                            font_weight="bold",
-                            overflow="wrap",
-                            min_width=text_width,
-                        ),
-                        rio.Text(
-                            body,
-                            font_size=0.76,
-                            fill=COLOR_TEXT_MUTED,
-                            overflow="wrap",
-                            min_width=text_width,
-                        ),
-                        spacing=0.15,
-                        align_x=0.0,
-                        grow_x=True,
-                        min_width=0,
-                    ),
-                    spacing=0.6,
-                    margin=0.8,
-                    align_y=0.0,
-                    grow_x=True,
-                )
-                card_width = col_w
-
-            step_rows.append(
-                rio.Rectangle(
-                    content=inner,
-                    fill=COLOR_SURFACE_CARD,
-                    stroke_width=1.0,
-                    stroke_color=COLOR_BORDER,
-                    corner_radius=0.7,
-                    transition_time=TRANSITION_BASE,
-                    hover_fill=COLOR_SURFACE_HOVER,
-                    hover_stroke_color=COLOR_ACCENT,
-                    hover_shadow_radius=0.35,
-                    hover_shadow_offset_y=0.12,
-                    hover_shadow_color=rio.Color.from_hex("#00000066"),
-                    cursor="pointer",
-                    grow_x=True,
-                    min_width=card_width,
-                )
-            )
-
-        page = rio.Column(
-            hero,
-            # A fixed-height gap, not a `Spacer`. `Spacer` grows on both axes by
-            # default and pushed the steps to the bottom of the viewport, leaving
-            # a dead band under the hero. An empty Column with a `min_height`
-            # and no `grow` is exactly the height it asks for.
-            rio.Column(min_height=0.6 if is_mobile else 1.0, grow_x=True),
-            rio.Column(
-                # Side by side on desktop, stacked on a phone.
-                (
-                    rio.Column(*step_rows, spacing=0.4, grow_x=True)
-                    if is_mobile
-                    else rio.Row(*step_rows, spacing=0.5, grow_x=True, align_y=0.0)
+        method = rio.ScrollTarget(
+            id="method",
+            content=rio.Column(
+                eyebrow("Method", t),
+                rio.Text(
+                    "Three steps, no black box",
+                    font_size=1.5 if is_mobile else 1.75,
+                    font_weight="bold",
+                    fill=t.text,
+                    overflow="wrap",
+                    min_width=width,
                 ),
-                margin_x=0.6 if is_mobile else 2.0,
-                margin_bottom=1.2 if is_mobile else 2.0,
+                (
+                    rio.Column(*steps, spacing=1.0, grow_x=True)
+                    if is_mobile
+                    else rio.Row(*steps, proportions=[1, 1, 1], spacing=1.2, align_y=0.0, grow_x=True)
+                ),
+                spacing=0.7,
+                align_x=0.0,
                 grow_x=True,
             ),
-            grow_x=True,
-            grow_y=True,
-            # The page claims the viewport and centres its two blocks as a
-            # group. `align_y` on the children would instead spread the leftover
-            # height between them and open a dead band.
+            copy_button_content=None,
+        )
+
+        trust = rio.Row(
+            rio.Icon("material/verified_user", fill=t.text_dim, min_width=1.0, min_height=1.0),
+            rio.Text(
+                "Your stocks, cycles and alerts are stored in a local SQLite file and are visible only to your account. "
+                "No telemetry is collected.",
+                font_size=SIZE_SMALL,
+                fill=t.text_muted,
+                overflow="wrap",
+                min_width=0.0,
+                grow_x=True,
+            ),
+            spacing=0.5,
             align_y=0.5,
+            margin_y=0.4,
+            grow_x=True,
         )
 
-        # ── Background ──
-        # A solid colour, not the hero photo. An Image with
-        # `fill_mode="stretch"` sizes the Stack to its own aspect ratio, which
-        # widened the page at every breakpoint. The photo added nothing the
-        # colour does not, so it is gone.
-        background: rio.Component = rio.Rectangle(
-            fill=rio.Color.from_hex("#080B11"),
+        page = rio.Column(
+            self._nav(t, is_mobile),
+            divider(t),
+            rio.Column(
+                hero,
+                rio.Column(min_height=1.6 if is_mobile else 2.6, grow_x=True),
+                method,
+                rio.Column(min_height=1.2 if is_mobile else 2.0, grow_x=True),
+                trust,
+                spacing=0.0,
+                margin_x=0.7 if is_mobile else 1.6,
+                margin_bottom=1.6,
+                align_x=0.0,
+                grow_x=True,
+            ),
+            spacing=0.0,
             grow_x=True,
             grow_y=True,
+            align_y=0.0,
         )
 
-        return rio.Stack(
-            background,
-            page,
+        return rio.Rectangle(
+            content=page,
+            fill=t.canvas,
             grow_x=True,
             grow_y=True,
         )

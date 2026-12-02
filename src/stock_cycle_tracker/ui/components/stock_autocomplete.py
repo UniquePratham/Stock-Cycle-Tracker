@@ -1,39 +1,43 @@
-"""Debounced stock autocomplete input component with intelligent suggestions dropdown and clickable suggestion items."""
+"""Stock search input with a debounced suggestion list.
+
+The suggestions are a list under the field, not a floating popup: a popup that
+overlaps the form hides the very field the user is typing into, and on a phone
+it covers the keyboard. A list pushes the content down instead, which is
+predictable.
+
+The debounce is what protects the search service from a request per keystroke.
+"""
 
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import Callable, List, Optional
 
 import rio
 
 from stock_cycle_tracker.services.stock_search_service import StockSearchResult
-from stock_cycle_tracker.ui.state import ServiceContainer
-from stock_cycle_tracker.ui.theme import (
-    COLOR_BORDER,
-    COLOR_SURFACE_CARD,
-    COLOR_SURFACE_HOVER,
-    COLOR_TEXT_DIM,
-    COLOR_TEXT_MUTED,
-    COLOR_UP_STRONG,
+from stock_cycle_tracker.ui.design import (
+    HAIRLINE,
+    SIZE_LABEL,
+    SIZE_SMALL,
+    TRANSITION_BASE,
+    badge,
+    divider,
 )
+from stock_cycle_tracker.ui.state import ServiceContainer
+from stock_cycle_tracker.ui.theme import tokens
 
 
 class StockAutocompleteInput(rio.Component):
-    """
-    Interactive text input with debounced auto-complete dropdown for Indian stocks.
-    Protects market APIs from rapid keystroke spam while delivering instant clickable suggestions.
-    """
+    """A text input that suggests Indian stocks as the user types."""
 
-    label: str = "Stock Symbol or Company Name (e.g. RELIANCE, TCS, Tata Motors)"
+    label: str = "Stock symbol or company name"
     text: str = ""
     on_text_change: Optional[Callable[[str], None]] = None
     on_select: Optional[Callable[[str, str], None]] = None
     min_width: float = 14.0
     grow_x: bool = True
 
-    # Internal state
     suggestions: List[StockSearchResult] = []
     is_searching: bool = False
     _debounce_task_id: int = 0
@@ -42,31 +46,27 @@ class StockAutocompleteInput(rio.Component):
         query_text = event.text
         self.text = query_text
 
-        # Notify parent
         if self.on_text_change:
             self.on_text_change(query_text)
 
         query = query_text.strip()
-        if len(query) < 1:
+        if not query:
             self.suggestions = []
             self.is_searching = False
             return
 
         self._debounce_task_id += 1
-        current_task_id = self._debounce_task_id
+        task_id = self._debounce_task_id
 
-        # 300ms Debounce Delay to prevent API over-hitting
+        # 300ms is long enough to swallow a burst of keystrokes and short enough
+        # to feel immediate.
         await asyncio.sleep(0.3)
-
-        if current_task_id != self._debounce_task_id:
+        if task_id != self._debounce_task_id:
             return
 
         self.is_searching = True
-
         container = ServiceContainer.get()
-        matches = container.stock_search_service.search(query, limit=5)
-
-        self.suggestions = matches
+        self.suggestions = container.stock_search_service.search(query, limit=5)
         self.is_searching = False
 
     def _select_stock(self, symbol: str, name: str) -> None:
@@ -77,14 +77,13 @@ class StockAutocompleteInput(rio.Component):
         if self.on_select:
             self.on_select(symbol, name)
 
-    def _dismiss_suggestions(self) -> None:
+    def _dismiss(self) -> None:
         self.suggestions = []
 
     def build(self) -> rio.Component:
-        is_mobile = self.session.window_width < 50.0
+        t = tokens(self.session)
 
-        # Input field with stable key to prevent loss of focus
-        input_widget = rio.TextInput(
+        field = rio.TextInput(
             key="stock_autocomplete_text_input",
             label=self.label,
             text=self.bind().text,
@@ -93,76 +92,87 @@ class StockAutocompleteInput(rio.Component):
             grow_x=self.grow_x,
         )
 
-        # Dropdown suggestion items
-        dropdown_items: list[rio.Component] = []
-        if self.suggestions and self.text.strip():
-            for item in self.suggestions:
-                sym = item.symbol
-                name = item.company_name
-                exch = item.exchange
+        if not (self.suggestions and self.text.strip()):
+            return field
 
-                dropdown_items.append(
-                    rio.Button(
-                        rio.Row(
-                            rio.Text(sym, font_weight="bold", font_size=0.9 if is_mobile else 0.95, min_width=5.5),
-                            rio.Card(
-                                rio.Text(exch, font_size=0.65, font_weight="bold", fill=rio.Color.from_hex("#60A5FA"), margin_x=0.3, margin_y=0.08),
-                                corner_radius=0.2,
-                                color="neutral",
-                            ),
-                            rio.Text(name[:28], font_size=0.8 if is_mobile else 0.88),
-                            rio.Spacer(),
-                            rio.Icon("material/arrow-forward", fill=COLOR_TEXT_MUTED, min_width=1.0, min_height=1.0),
-                            spacing=0.35,
-                            align_y=0.5,
-                            grow_x=True,
-                            margin_x=0.4,
-                            margin_y=0.2,
+        rows: list[rio.Component] = []
+        for item in self.suggestions:
+            symbol = item.symbol
+            name = item.company_name
+            rows.append(
+                rio.Card(
+                    rio.Row(
+                        rio.Text(
+                            item.symbol,
+                            font_size=SIZE_SMALL,
+                            font_weight="bold",
+                            fill=t.text,
+                            min_width=6.0,
                         ),
-                        shape="rounded",
-                        style="minor",
-                        color="primary",
+                        badge(item.exchange, t.text_muted, t),
+                        rio.Text(
+                            item.company_name,
+                            font_size=SIZE_SMALL,
+                            fill=t.text_muted,
+                            overflow="wrap",
+                            min_width=0.0,
+                            grow_x=True,
+                        ),
+                        rio.Icon(
+                            "material/north_east",
+                            fill=t.text_dim,
+                            min_width=0.8,
+                            min_height=0.8,
+                        ),
+                        spacing=0.4,
+                        margin_x=0.5,
+                        margin_y=0.35,
+                        align_y=0.5,
                         grow_x=True,
-                        min_height=2.2,
-                        on_press=lambda s=sym, n=name: self._select_stock(s, n),
-                    )
-                )
-
-            # Close suggestion banner
-            dropdown_items.append(
-                rio.Row(
-                    rio.Text(f"Showing top {len(self.suggestions)} suggestions", font_size=0.72, fill=COLOR_TEXT_DIM),
-                    rio.Spacer(),
-                    rio.Button(
-                        "Close",
-                        shape="rounded",
-                        style="plain-text",
-                        color="neutral",
-                        min_height=1.8,
-                        on_press=self._dismiss_suggestions,
                     ),
-                    align_y=0.5,
-                    margin_x=0.4,
-                    margin_top=0.1,
+                    color=t.surface,
+                    corner_radius=0.25,
+                    ripple=True,
+                    on_press=lambda s=symbol, n=name: self._select_stock(s, n),
+                    grow_x=True,
                 )
             )
 
-        if dropdown_items:
-            return rio.Column(
-                input_widget,
-                rio.Card(
-                    rio.Column(
-                        *dropdown_items,
-                        spacing=0.15,
-                        margin=0.3,
+        return rio.Column(
+            field,
+            rio.Rectangle(
+                content=rio.Column(
+                    *rows,
+                    divider(t),
+                    rio.Row(
+                        rio.Text(
+                            f"{len(self.suggestions)} matches",
+                            font_size=SIZE_LABEL,
+                            fill=t.text_dim,
+                            grow_x=True,
+                        ),
+                        rio.Button(
+                            "Dismiss",
+                            style="plain-text",
+                            color="neutral",
+                            min_height=1.7,
+                            on_press=self._dismiss,
+                        ),
+                        spacing=0.3,
+                        align_y=0.5,
+                        margin_x=0.5,
+                        margin_y=0.2,
                         grow_x=True,
                     ),
-                    corner_radius=0.4,
-                    color="hud",
+                    spacing=0.1,
                     grow_x=True,
                 ),
-                spacing=0.2,
-                grow_x=self.grow_x,
-            )
-
-        return input_widget
+                fill=t.surface,
+                stroke_width=HAIRLINE,
+                stroke_color=t.border,
+                corner_radius=0.35,
+                grow_x=True,
+            ),
+            spacing=0.25,
+            grow_x=self.grow_x,
+        )
