@@ -40,10 +40,10 @@ class ReactApp(rio.Component):
         if not isinstance(message, dict):
             return
 
-        # A poll returns whatever is queued. It is answered by rewriting the
-        # outbox file, which the client is already fetching.
+        # A poll is a no-op on the server. The outbox already holds whatever is
+        # waiting; flushing here would write an empty array and destroy the
+        # reply before the client's fetch could read it.
         if message.get("action") == "poll":
-            self._flush()
             return
 
         self._queue.append(dispatch(self.session, message))
@@ -52,7 +52,12 @@ class ReactApp(rio.Component):
     _queue: list[dict[str, Any]] = []
 
     def _flush(self) -> None:
-        """Write the queued replies where the client can fetch them."""
+        """Write the queued replies where the client can fetch them.
+
+        The file is *replaced*, not appended to. A reply that has already been
+        collected must not be served again: the client matches by request id, and
+        a stale entry for a reused id would resolve the wrong promise.
+        """
         try:
             OUTBOX.write_text(json.dumps({"replies": self._queue}), encoding="utf-8")
             self._queue = []

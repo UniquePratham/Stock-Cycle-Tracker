@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "./types";
+import { Logo } from "./brand";
 import { Dashboard } from "./screens/Dashboard";
 import { Cycles } from "./screens/Cycles";
 import { Excel } from "./screens/Excel";
@@ -7,7 +8,6 @@ import { Alerts } from "./screens/Alerts";
 import { Chart } from "./screens/Chart";
 import {
   IconAlerts,
-  IconChart,
   IconChevronLeft,
   IconChevronRight,
   IconCycles,
@@ -41,6 +41,13 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
   const [symbol, setSymbol] = useState<string | null>(null);
   const [light, setLight] = useState(false);
 
+  // The theme attribute goes on `<html>`, not on the shell. `body` sits outside
+  // the shell, so a token override scoped to `.shell` would leave the page
+  // ground dark while the shell turned light.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+  }, [light]);
+
   const go = (next: Page, nextSymbol?: string) => {
     setPage(next);
     if (nextSymbol) setSymbol(nextSymbol);
@@ -48,12 +55,9 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
   };
 
   return (
-    <div className="shell" data-theme={light ? "light" : "dark"}>
-      <aside className="rail" data-collapsed={collapsed} data-open={mobileOpen}>
+    <div className="shell" data-theme={light ? "light" : "dark"}>      <aside className="rail" data-collapsed={collapsed} data-open={mobileOpen}>
         <div className="rail-brand">
-          <span className="rail-mark">
-            <IconChart size={17} />
-          </span>
+          <Logo size={32} />
           <div>
             <div className="rail-name">Cycle Tracker</div>
             <div className="rail-sub">Annual analysis</div>
@@ -64,6 +68,7 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
           className="rail-item"
           onClick={() => setCollapsed((value) => !value)}
           aria-label={collapsed ? "Expand the navigation" : "Collapse the navigation"}
+          title={collapsed ? "Expand the navigation" : undefined}
         >
           {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
           <span className="rail-label">Collapse</span>
@@ -104,11 +109,17 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
             <button
               className="icon-btn"
               onClick={() => setLight((value) => !value)}
-              aria-label="Toggle theme"
+              aria-label={light ? "Switch to the dark theme" : "Switch to the light theme"}
+              title={light ? "Dark theme" : "Light theme"}
             >
               {light ? <IconMoon /> : <IconSun />}
             </button>
-            <button className="icon-btn" onClick={onSignOut} aria-label="Sign out">
+            <button
+              className="icon-btn"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              title="Sign out"
+            >
               <IconLogout />
             </button>
           </div>
@@ -118,9 +129,7 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
       <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div className="mobile-bar">
           <div className="rail-brand">
-            <span className="rail-mark">
-              <IconChart size={17} />
-            </span>
+            <Logo size={28} />
             <div className="rail-name">Cycle Tracker</div>
           </div>
           <button

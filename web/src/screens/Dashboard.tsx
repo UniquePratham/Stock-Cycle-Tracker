@@ -218,7 +218,7 @@ export function Dashboard({
         <div className="list">
           <div
             className="row row-head"
-            style={{ gridTemplateColumns: "1.6fr 0.6fr 1fr 1fr 0.9fr 0.9fr 0.8fr 0.7fr" }}
+            style={{ gridTemplateColumns: "1.5fr 0.5fr 1fr 1fr 0.9fr 1.1fr 0.8fr 0.5fr" }}
           >
             <span>Stock</span>
             <span>Cycle</span>
@@ -234,7 +234,7 @@ export function Dashboard({
             <div
               key={`${row.symbol}-${row.cycleNumber}`}
               className="row"
-              style={{ gridTemplateColumns: "1.6fr 0.6fr 1fr 1fr 0.9fr 0.9fr 0.8fr 0.7fr" }}
+              style={{ gridTemplateColumns: "1.5fr 0.5fr 1fr 1fr 0.9fr 1.1fr 0.8fr 0.5fr" }}
             >
               <div className="row-stock">
                 <span className="row-symbol">{row.symbol}</span>
@@ -248,11 +248,10 @@ export function Dashboard({
                 {row.resolvedDate}
               </span>
               <span className="num">₹{row.referenceHigh}</span>
-              <span className="num">
+              <span className="num" style={{ whiteSpace: "nowrap" }}>
                 ₹{row.currentPrice}
                 <span className="unit"> {row.priceType}</span>
-              </span>
-              <span className={`signal ${row.change >= 0 ? "signal-up" : "signal-down"}`}>
+              </span>              <span className={`signal ${row.change >= 0 ? "signal-up" : "signal-down"}`}>
                 {row.change >= 0 ? <IconArrowUp /> : <IconArrowDown />}
                 {row.change >= 0 ? "+" : ""}
                 {row.change.toFixed(2)}%
