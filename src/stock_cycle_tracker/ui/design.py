@@ -1,39 +1,36 @@
-"""Design system: surfaces, typography and motion.
+"""Design system: layout primitives, typography and motion.
 
-Every screen is assembled from these primitives so a card, a metric and a
-section heading look the same on every page. The rules that matter:
+Every screen is assembled from these, so a card, a metric and a section heading
+look the same everywhere. The rules that matter:
 
-* **One accent.** Amber-gold marks the thing you should look at — the primary
-  action, the active tab, a positive delta. Nothing else is coloured.
+* **One accent.** It marks the thing to act on — the primary button, the active
+  tab, a focused field. It is never a large fill.
 * **Hairline borders, not shadows.** Depth comes from a 1px border and a
-  slightly raised fill. Shadows are reserved for things that float (dialogs,
-  hover lift).
-* **Numbers are tabular.** Every figure uses the monospace face so columns line
-  up and a changing value does not shift its neighbours.
+  slightly raised fill. Shadows are reserved for things that float.
+* **Numbers are tabular.** Figures use the monospace face so columns line up and
+  a changing value does not shift its neighbours.
 * **Motion is a response, never a performance.** Transitions are 120–200ms and
-  only fire on hover or state change, so `prefers-reduced-motion` users lose
-  nothing but the lift.
+  fire on hover or state change only.
+
+Colours come from `tokens(session)`, so every primitive works in both themes.
 """
 
 from __future__ import annotations
 
+from typing import Optional, Sequence
+
 import rio
 
-from stock_cycle_tracker.ui.theme import (
-    COLOR_ACCENT,
-    COLOR_BORDER,
-    COLOR_SURFACE_CARD,
-    COLOR_SURFACE_HOVER,
-    COLOR_SURFACE_RAISED,
-    COLOR_TEXT_DIM,
-    COLOR_TEXT_MUTED,
-    COLOR_TEXT_PRIMARY,
-)
+from stock_cycle_tracker.ui.theme import Tokens, tokens
 
 # Interaction timing. Short enough to feel immediate, long enough to read.
 TRANSITION_FAST = 0.12
 TRANSITION_BASE = 0.18
 TRANSITION_SLOW = 0.28
+
+# Rio measures `stroke_width` in font-height units, not pixels, so `1.0` paints a
+# 16px border. A hairline is one device pixel at the default font size.
+HAIRLINE = 0.0625
 
 # Type scale. A 1.25 ratio, rounded to values that render cleanly.
 SIZE_DISPLAY = 2.6
@@ -44,18 +41,48 @@ SIZE_BODY = 0.9
 SIZE_SMALL = 0.78
 SIZE_LABEL = 0.68
 
+# Layout
+SIDEBAR_WIDTH = 15.5
+CONTENT_MAX_WIDTH = 96.0
+PAGE_GUTTER = 1.6
+PAGE_GUTTER_MOBILE = 0.7
+
+MONO = rio.Font.from_google_fonts("JetBrains Mono")
+
+
+def mono(text: str, **kwargs) -> rio.Text:
+    """A tabular figure. Every number in the product goes through this."""
+    kwargs.setdefault("font", MONO)
+    return rio.Text(text, **kwargs)
+
+
+def content_width(session: rio.Session, *, rail: float = 0.0, gutter: float = 0.0) -> float:
+    """The usable width of the content column, in font-height units.
+
+    A `Text` with `overflow="wrap"` shrinks to its longest word unless it is
+    given a width, and `window_width` is in font-height units rather than
+    pixels. Both facts make this conversion necessary on every page.
+    """
+    px_per_unit = session.pixels_per_font_height or 16.0
+    viewport_px = session.window_width * px_per_unit
+    rail_px = rail * px_per_unit
+    return max(12.0, (viewport_px - rail_px - gutter) / px_per_unit)
+
 
 def surface_card(
     content: rio.Component,
+    t: Tokens,
     *,
     interactive: bool = False,
     raised: bool = False,
     accent_edge: bool = False,
     grow_x: bool = True,
-    margin: float | None = None,
-    margin_x: float | None = None,
-    margin_y: float | None = None,
-    padding: float = 0.9,
+    grow_y: bool = False,
+    margin: Optional[float] = None,
+    margin_x: Optional[float] = None,
+    margin_y: Optional[float] = None,
+    padding: float = 1.0,
+    min_width: float = 0.0,
 ) -> rio.Component:
     """A card with one shared hover treatment.
 
@@ -64,134 +91,161 @@ def surface_card(
     `accent_edge` draws a 2px accent bar on the left, used to mark the primary
     metric in a row without adding a second colour.
     """
-    fill = COLOR_SURFACE_RAISED if raised else COLOR_SURFACE_CARD
+    fill = t.surface_raised if raised else t.surface
 
-    body: rio.Component = content
     if accent_edge:
-        body = rio.Row(
+        inner: rio.Component = rio.Row(
             rio.Rectangle(
-                fill=COLOR_ACCENT,
-                min_width=0.16,
-                corner_radius=(0.7, 0, 0, 0.7),
+                fill=t.accent,
+                min_width=0.14,
+                corner_radius=(0.5, 0, 0, 0.5),
                 grow_y=True,
             ),
-            rio.Column(content, margin=padding, grow_x=True),
+            rio.Column(content, margin=padding, grow_x=True, align_y=0.0),
             spacing=0,
             grow_x=True,
         )
-        inner = body
     else:
-        inner = rio.Column(content, margin=padding, grow_x=True)
+        # `align_y=0.0` keeps the card at its natural height. Without it Rio
+        # spreads any leftover height across every child, which stretches the
+        # rows and turns each hairline rule into a band.
+        inner = rio.Column(content, margin=padding, grow_x=True, align_y=0.0)
 
     return rio.Rectangle(
         content=inner,
         fill=fill,
-        stroke_width=1.0,
-        stroke_color=COLOR_BORDER,
-        corner_radius=0.7,
+        stroke_width=HAIRLINE,
+        stroke_color=t.border,
+        corner_radius=0.5,
         transition_time=TRANSITION_BASE,
-        hover_fill=COLOR_SURFACE_HOVER if interactive else None,
-        hover_stroke_color=COLOR_ACCENT if interactive else None,
-        hover_shadow_radius=0.4 if interactive else None,
-        hover_shadow_offset_y=0.14 if interactive else None,
-        hover_shadow_color=rio.Color.from_hex("#00000066") if interactive else None,
+        hover_fill=t.surface_hover if interactive else None,
+        hover_stroke_color=t.border_strong if interactive else None,
+        hover_shadow_radius=0.3 if interactive else None,
+        hover_shadow_offset_y=0.1 if interactive else None,
+        hover_shadow_color=t.shadow if interactive else None,
         cursor="pointer" if interactive else "default",
         grow_x=grow_x,
+        grow_y=grow_y,
         margin=margin,
         margin_x=margin_x,
         margin_y=margin_y,
+        # No `min_width` here. A card fills the column it is given; stating a
+        # width makes it wider than that column once its own padding is added.
+        min_width=0,
     )
 
 
-def stat_tile(
+def metric(
     label: str,
     value: str,
+    t: Tokens,
     *,
-    accent: rio.Color | None = None,
-    icon: str | None = None,
-    caption: str | None = None,
-    grow_x: bool = True,
+    color: Optional[rio.Color] = None,
+    caption: Optional[str] = None,
+    icon: Optional[str] = None,
+    size: float = 1.9,
+    width: float = 0.0,
 ) -> rio.Component:
-    """A single metric: a quiet label, a large tabular number, an optional note.
-
-    The number uses the monospace face so digits line up column-to-column, which
-    is what makes a row of metrics scannable.
-    """
-    value_color = accent or COLOR_TEXT_PRIMARY
-
+    """A single figure: a quiet label, a large tabular number, an optional note."""
     header: list[rio.Component] = [
         rio.Text(
             label.upper(),
             font_size=SIZE_LABEL,
             font_weight="bold",
-            fill=COLOR_TEXT_MUTED,
+            fill=t.text_muted,
             overflow="wrap",
-            min_width=4.0,
+            min_width=width,
             grow_x=True,
         )
     ]
     if icon:
-        header.append(rio.Icon(icon, fill=COLOR_TEXT_DIM, min_width=0.85, min_height=0.85))
+        header.append(rio.Icon(icon, fill=t.text_dim, min_width=0.8, min_height=0.8))
 
     children: list[rio.Component] = [
         rio.Row(*header, spacing=0.4, align_y=0.5, grow_x=True),
-        rio.Text(
+        mono(
             value,
-            font_size=2.1,
+            font_size=size,
             font_weight="bold",
-            fill=value_color,
-            font=rio.Font.from_google_fonts("JetBrains Mono"),
+            fill=color or t.text,
+            overflow="wrap",
+            min_width=width,
         ),
     ]
     if caption:
         children.append(
-            rio.Text(caption, font_size=SIZE_SMALL, fill=COLOR_TEXT_DIM, overflow="wrap", min_width=4.0)
+            rio.Text(
+                caption,
+                font_size=SIZE_SMALL,
+                fill=t.text_dim,
+                overflow="wrap",
+                min_width=width,
+            )
         )
 
-    return surface_card(
-        rio.Column(*children, spacing=0.35, align_x=0.0, grow_x=True),
-        grow_x=grow_x,
-        padding=0.85,
-    )
+    return rio.Column(*children, spacing=0.3, align_x=0.0, grow_x=True)
 
 
 def section_heading(
     title: str,
-    subtitle: str | None = None,
+    t: Tokens,
+    subtitle: Optional[str] = None,
     *,
-    width: float | None = None,
+    width: float = 0.0,
+    actions: Optional[Sequence[rio.Component]] = None,
 ) -> rio.Component:
-    """A page-level heading with an optional one-line explanation."""
-    children: list[rio.Component] = [
+    """A section title with an optional one-line explanation and actions.
+
+    `width` is the width of the whole heading. A wrapped `Text` shrinks to its
+    longest word without one, so the title is given the full width and the
+    subtitle the same, rather than leaving both to their min-content size.
+    """
+    left = rio.Column(
         rio.Text(
             title,
             font_size=SIZE_H2,
             font_weight="bold",
+            fill=t.text,
             overflow="wrap",
-            min_width=width or 0,
+            min_width=width,
         ),
-    ]
-    if subtitle:
-        children.append(
-            rio.Text(
-                subtitle,
-                font_size=SIZE_BODY,
-                fill=COLOR_TEXT_MUTED,
-                overflow="wrap",
-                min_width=width or 0,
-            )
-        )
+        *(
+            [
+                rio.Text(
+                    subtitle,
+                    font_size=SIZE_BODY,
+                    fill=t.text_muted,
+                    overflow="wrap",
+                    min_width=width,
+                )
+            ]
+            if subtitle
+            else []
+        ),
+        spacing=0.1,
+        align_x=0.0,
+        grow_x=True,
+    )
 
-    return rio.Column(*children, spacing=0.12, align_x=0.0, grow_x=True)
+    if not actions:
+        return left
+
+    return rio.Row(
+        left,
+        rio.Row(*actions, spacing=0.4, align_y=0.5),
+        spacing=0.8,
+        align_y=0.5,
+        grow_x=True,
+    )
 
 
-def eyebrow(text: str, *, color: rio.Color | None = None) -> rio.Component:
+def eyebrow(text: str, t: Tokens, *, color: Optional[rio.Color] = None) -> rio.Component:
     """A small tracked-caps label that sits above a heading."""
     return rio.Text(
         text.upper(),
         font_size=SIZE_LABEL,
         font_weight="bold",
-        fill=color or COLOR_ACCENT,
+        fill=color or t.accent,
         all_caps=True,
     )
 
@@ -200,28 +254,36 @@ def empty_state(
     icon: str,
     title: str,
     body: str,
-    action: rio.Component | None = None,
+    t: Tokens,
+    action: Optional[rio.Component] = None,
     *,
-    width: float | None = None,
+    width: float = 0.0,
 ) -> rio.Component:
-    """A centred empty state, so a zero-row table never renders as a blank box."""
+    """A centred empty state, so a zero-row table never renders as a blank box.
+
+    `width` is the width of the *container* this sits in, not the page. A
+    `Text`'s `min_width` propagates up through every ancestor, so passing the
+    page width into a half-width column forces the page to be wider than the
+    viewport. Leave it at 0 when the parent already has a definite width.
+    """
     children: list[rio.Component] = [
-        rio.Icon(icon, fill=COLOR_TEXT_DIM, min_width=2.0, min_height=2.0),
+        rio.Icon(icon, fill=t.text_dim, min_width=1.8, min_height=1.8),
         rio.Text(
             title,
             font_size=SIZE_H3,
             font_weight="bold",
+            fill=t.text,
             align_x=0.5,
             overflow="wrap",
-            min_width=width or 0,
+            min_width=width,
         ),
         rio.Text(
             body,
             font_size=SIZE_BODY,
-            fill=COLOR_TEXT_MUTED,
+            fill=t.text_muted,
             align_x=0.5,
             overflow="wrap",
-            min_width=width or 0,
+            min_width=width,
         ),
     ]
     if action:
@@ -229,45 +291,218 @@ def empty_state(
 
     return rio.Column(
         *children,
-        spacing=0.45,
-        margin_y=2.2,
+        spacing=0.4,
+        margin_y=2.0,
         align_x=0.5,
         align_y=0.5,
         grow_x=True,
+        # A centred empty state must be able to shrink inside a half-width card.
+        # Without this its text's min-content width propagates up and widens the
+        # page.
+        min_width=0,
     )
 
 
-def divider(*, margin_y: float = 0.0) -> rio.Component:
-    """A hairline rule. Cheaper than a Separator and the same colour as borders."""
-    return rio.Rectangle(
-        fill=COLOR_BORDER,
-        min_height=0.06,
-        margin_y=margin_y,
-        grow_x=True,
-    )
+def divider(t: Tokens, *, margin_y: float = 0.0) -> rio.Component:
+    """A hairline rule.
+
+    `rio.Separator` is the framework's own rule and paints exactly one pixel.
+    A `Rectangle` with `grow_x` inside a column absorbs the column's leftover
+    height instead, which turned every rule into a 14px band.
+    """
+    return rio.Separator(color=t.border, margin_y=margin_y, grow_x=True)
 
 
-def pill(
+def badge(
     text: str,
-    *,
     color: rio.Color,
-    icon: str | None = None,
+    t: Tokens,
+    *,
+    icon: Optional[str] = None,
+    filled: bool = False,
 ) -> rio.Component:
-    """A small status chip: outlined in the status colour, no fill."""
+    """A small status chip.
+
+    Outlined by default so a row of them stays quiet; `filled` is for the one
+    badge that must win attention. The text is always the label, never colour
+    alone, so the meaning survives a greyscale screenshot.
+    """
     children: list[rio.Component] = []
     if icon:
-        children.append(rio.Icon(icon, fill=color, min_width=0.75, min_height=0.75))
+        children.append(rio.Icon(icon, fill=color if not filled else t.surface, min_width=0.7, min_height=0.7))
     children.append(
-        rio.Text(text, font_size=SIZE_LABEL, font_weight="bold", fill=color, all_caps=True)
+        rio.Text(
+            text,
+            font_size=SIZE_LABEL,
+            font_weight="bold",
+            fill=color if not filled else t.surface,
+            all_caps=True,
+            # A badge is a chip, not a column: it must stay on one line and
+            # shrink to its text instead of forcing the row wider than its cell.
+            overflow="nowrap",
+            min_width=0.0,
+            grow_x=False,
+        )
     )
 
     return rio.Row(
         rio.Rectangle(
-            content=rio.Row(*children, spacing=0.25, align_y=0.5, margin_x=0.45, margin_y=0.14),
-            fill=rio.Color.from_hex("#00000000"),
-            stroke_width=1.0,
+            content=rio.Row(*children, spacing=0.22, align_y=0.5, margin_x=0.4, margin_y=0.1),
+            # `None` is no fill. A fully transparent colour still paints in some
+            # renderers, which turned every outlined badge into a solid block.
+            fill=color if filled else None,
+            stroke_width=0.0 if filled else HAIRLINE,
             stroke_color=color,
-            corner_radius=2.0,
+            corner_radius=0.25,
+            grow_x=False,
+            grow_y=False,
+            # A chip hugs its text. Without this the rectangle stretches to the
+            # row's height and reads as a tall box rather than a label.
+            align_y=0.5,
         ),
         align_x=0.0,
+        align_y=0.5,
+        grow_x=False,
+        grow_y=False,
+    )
+
+
+def field_label(text: str, t: Tokens) -> rio.Component:
+    """The label above an input. One style, everywhere."""
+    return rio.Text(
+        text.upper(),
+        font_size=SIZE_LABEL,
+        font_weight="bold",
+        fill=t.text_muted,
+        all_caps=True,
+        overflow="wrap",
+        min_width=0.0,
+    )
+
+
+def helper_text(text: str, t: Tokens, *, width: float = 0.0) -> rio.Component:
+    """Quiet supporting copy under a control."""
+    return rio.Text(
+        text,
+        font_size=SIZE_SMALL,
+        fill=t.text_dim,
+        overflow="wrap",
+        min_width=width,
+    )
+
+
+def notice(
+    message: str,
+    t: Tokens,
+    *,
+    tone: str = "info",
+    width: float = 0.0,
+) -> rio.Component:
+    """An inline message. `tone` is one of info, success, error, warning."""
+    color = {
+        "info": t.accent,
+        "success": t.up,
+        "error": t.down,
+        "warning": t.accent,
+    }.get(tone, t.accent)
+    icon = {
+        "info": "material/info",
+        "success": "material/check-circle",
+        "error": "material/error",
+        "warning": "material/warning",
+    }.get(tone, "material/info")
+
+    return rio.Rectangle(
+        content=rio.Row(
+            rio.Icon(icon, fill=color, min_width=0.95, min_height=0.95),
+            rio.Text(
+                message,
+                font_size=SIZE_SMALL,
+                fill=t.text,
+                overflow="wrap",
+                min_width=width,
+                grow_x=True,
+            ),
+            spacing=0.4,
+            margin_x=0.6,
+            margin_y=0.4,
+            align_y=0.5,
+            grow_x=True,
+        ),
+        fill=t.surface_raised,
+        stroke_width=HAIRLINE,
+        stroke_color=color,
+        corner_radius=0.35,
+        grow_x=True,
+    )
+
+
+def skeleton_row(t: Tokens, *, width: float = 0.0, height: float = 0.7) -> rio.Component:
+    """A placeholder bar for a loading table or list."""
+    return rio.Rectangle(
+        fill=t.surface_hover,
+        min_height=height,
+        min_width=width,
+        corner_radius=0.15,
+        grow_x=width == 0.0,
+    )
+
+
+def table_header(
+    labels: Sequence[str],
+    proportions: Sequence[float],
+    t: Tokens,
+    *,
+    spacing: float = 0.6,
+) -> rio.Component:
+    """The header row of a data table, sharing the body's column proportions."""
+    return rio.Row(
+        *[
+            rio.Text(
+                label.upper(),
+                font_size=SIZE_LABEL,
+                font_weight="bold",
+                fill=t.text_muted,
+                overflow="wrap",
+                min_width=0.0,
+            )
+            for label in labels
+        ],
+        proportions=list(proportions),
+        spacing=spacing,
+        margin_x=0.8,
+        margin_y=0.45,
+        grow_x=True,
+    )
+
+
+def table_row(
+    cells: Sequence[rio.Component],
+    proportions: Sequence[float],
+    t: Tokens,
+    *,
+    spacing: float = 0.6,
+    on_press=None,
+) -> rio.Component:
+    """One body row. Hover is the only motion, so a long table stays calm.
+
+    `Card` is the pressable surface: `Rectangle` has no `on_press`, so a row
+    built from one cannot be clicked. The card's colour is stated explicitly
+    because the theme's `neutral` palette is a light surface.
+    """
+    return rio.Card(
+        rio.Row(
+            *cells,
+            proportions=list(proportions),
+            spacing=spacing,
+            margin_x=0.8,
+            margin_y=0.5,
+            align_y=0.5,
+            grow_x=True,
+        ),
+        color=t.surface,
+        corner_radius=0.35,
+        ripple=on_press is not None,
+        on_press=on_press,
+        grow_x=True,
     )

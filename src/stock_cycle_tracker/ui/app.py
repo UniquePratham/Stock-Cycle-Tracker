@@ -1,9 +1,14 @@
-"""Root Rio Application and navigation container with dual light/dark theme switching and mobile hamburger drawer."""
+"""Root Rio application: routing, session restore, and the app shell.
+
+The URL is the single source of truth for which view renders, so a reload, a
+bookmark and a link all land in the same place. Session state is resolved once
+in `__init__` and only read in `build`, because assigning an observable during a
+build marks the component dirty and schedules another build.
+"""
 
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 from typing import Optional
 
@@ -12,6 +17,7 @@ import rio
 from stock_cycle_tracker.domain.user import User
 from stock_cycle_tracker.ui.components.auth_modal import AuthModal
 from stock_cycle_tracker.ui.demo_flag import demo_login_enabled as _demo_login_enabled
+from stock_cycle_tracker.ui.design import content_width
 from stock_cycle_tracker.ui.session_auth import (
     SessionCookie,
     clear_session_token,
@@ -21,18 +27,17 @@ from stock_cycle_tracker.ui.session_auth import (
     session_token,
     store_session_token,
 )
+from stock_cycle_tracker.ui.shell import (
+    SIDEBAR_WIDTH,
+    mobile_bar,
+    mobile_menu,
+    sidebar,
+)
 from stock_cycle_tracker.ui.state import ServiceContainer
-from stock_cycle_tracker.ui.shell import SIDEBAR_WIDTH, sidebar
 from stock_cycle_tracker.ui.theme import (
-    COLOR_ACCENT,
-    COLOR_BG_DARK,
-    COLOR_BORDER,
-    COLOR_SURFACE_CARD,
-    COLOR_TEXT_DIM,
-    COLOR_TEXT_MUTED,
-    create_app_theme,
     create_dark_theme,
     create_light_theme,
+    tokens,
 )
 from stock_cycle_tracker.ui.views.alerts_view import AlertsView
 from stock_cycle_tracker.ui.views.dashboard_view import DashboardView
@@ -73,11 +78,7 @@ def _url_for(page_name: str, stock_symbol: Optional[str] = None) -> str:
 
 
 def _page_for_url(path: str) -> tuple[str, Optional[str]]:
-    """Resolve a URL path to `(page_name, stock_symbol)`.
-
-    The URL is the single source of truth for which view renders, so a reload,
-    a bookmark and a link all land in the same place.
-    """
+    """Resolve a URL path to `(page_name, stock_symbol)`."""
     parts = [p for p in path.split("/") if p]
     if not parts:
         return "home", None
@@ -90,12 +91,12 @@ def _page_for_url(path: str) -> tuple[str, Optional[str]]:
 
 
 class RootComponent(rio.Component):
-    """Main application frame with responsive navigation bar, user authentication, avatar profiles, and local storage disclaimers."""
+    """Application frame: routing, authentication, and the responsive shell."""
 
     active_page: str = "home"
     selected_stock: Optional[str] = None
     is_mobile_menu_open: bool = False
-    is_dark_mode: bool = True
+    is_dark_mode: bool = False
     current_user: Optional[User] = None
     is_auth_modal_open: bool = False
     auth_modal_initial_tab: str = "signin"
@@ -148,14 +149,14 @@ class RootComponent(rio.Component):
             store_session_token(self.session, token)
         except Exception:
             logging.exception("Could not create a session cookie for %s", user.username)
+        self.session.navigate_to("/dashboard")
 
     def _handle_quick_demo(self) -> None:
         """Signs in the shared demo account, only when demo mode is enabled.
 
-        Demo login is off unless ENABLE_DEMO_LOGIN=1 is set, so a production
-        deployment does not ship a working back door. There is no hardcoded
-        password: the demo account is created with a random one and signed in
-        directly, so nobody can log into it from the sign-in form.
+        There is no hardcoded password: the demo account is created with a
+        random one and signed in directly, so nobody can log into it from the
+        sign-in form.
         """
         if not demo_login_enabled():
             return
@@ -173,6 +174,7 @@ class RootComponent(rio.Component):
         self.current_user = None
         self.active_page = "home"
         self.selected_stock = None
+        self.session.navigate_to("/")
 
     def __init__(self, **kwargs) -> None:
         """Resolves the session and the URL's requested page, once.
@@ -203,7 +205,7 @@ class RootComponent(rio.Component):
         self.current_user = restored
         self.selected_stock = current("selected_stock")
         self.is_mobile_menu_open = bool(current("is_mobile_menu_open", False))
-        self.is_dark_mode = bool(current("is_dark_mode", True))
+        self.is_dark_mode = bool(current("is_dark_mode", False))
         self.is_auth_modal_open = bool(current("is_auth_modal_open", False))
         self.auth_modal_initial_tab = current("auth_modal_initial_tab", "signin") or "signin"
 
@@ -218,34 +220,11 @@ class RootComponent(rio.Component):
         if restored is not None and self.active_page == "home":
             self.active_page = "dashboard"
 
-    def _build_nav_button(self, label: str, icon: str, page_name: str, is_mobile: bool = False) -> rio.Component:
-        is_active = self.active_page == page_name
-        return rio.Button(
-            label,
-            icon=icon,
-            shape="rounded",
-            style="major" if is_active else "plain-text",
-            color="primary" if is_active else "neutral",
-            min_height=2.4 if is_mobile else 2.2,
-            grow_x=is_mobile,
-            on_press=lambda: self.navigate(page_name, None),
-        )
-
     def build(self) -> rio.Component:
-        # The sidebar needs ~15.5 font-heights; below that the rail collapses
-        # into a top bar so the content keeps the full width.
+        t = tokens(self.session)
+        # The rail needs ~15.5 font-heights; below that the rail collapses into
+        # a top bar so the content keeps the full width.
         is_mobile = self.session.window_width < 62.0
-
-        # A `Text` with `overflow="wrap"` shrinks to its longest word unless it
-        # is given a width. `window_width` is in font-height units, so it is
-        # converted to pixels before being used as a width.
-        px_per_unit = self.session.pixels_per_font_height or 16.0
-        viewport_px = self.session.window_width * px_per_unit
-        rail_px = 0.0 if is_mobile else SIDEBAR_WIDTH * px_per_unit
-        content_width = max(
-            12.0,
-            (viewport_px - rail_px - (48 if is_mobile else 96)) / px_per_unit,
-        )
 
         # ── Auth dialog ────────────────────────────────────────────────────
         if self.is_auth_modal_open:
@@ -256,7 +235,7 @@ class RootComponent(rio.Component):
                     on_quick_demo=self._handle_quick_demo,
                 ),
                 rio.Rectangle(
-                    fill=rio.Color.from_hex("#000000B3"),
+                    fill=rio.Color.from_hex("#0B1220B8"),
                     grow_x=True,
                     grow_y=True,
                 ),
@@ -305,96 +284,83 @@ class RootComponent(rio.Component):
             view_content = DashboardView(on_navigate=self.navigate)
 
         if is_mobile:
-            return rio.Column(
-                self._mobile_bar(),
-                view_content,
+            children: list[rio.Component] = [
+                mobile_bar(
+                    is_dark_mode=self.is_dark_mode,
+                    on_toggle_theme=self._toggle_theme,
+                    on_toggle_menu=self._toggle_mobile_menu,
+                    is_menu_open=self.is_mobile_menu_open,
+                )
+            ]
+            if self.is_mobile_menu_open:
+                children.append(
+                    mobile_menu(
+                        user=self.current_user,
+                        active_page=self.active_page,
+                        on_navigate=lambda p: self.navigate(p, None),
+                        on_sign_out=self._sign_out,
+                    )
+                )
+            children.append(
+                rio.Column(
+                    view_content,
+                    margin_x=0.7,
+                    margin_top=0.8,
+                    margin_bottom=1.2,
+                    grow_x=True,
+                    grow_y=True,
+                    align_y=0.0,
+                    min_width=0,
+                )
+            )
+            return rio.Rectangle(
+                content=rio.Column(
+                    *children,
+                    spacing=0.0,
+                    grow_x=True,
+                    grow_y=True,
+                    align_y=0.0,
+                ),
+                fill=t.canvas,
+                grow_x=True,
+                grow_y=True,
+            )
+
+        return rio.Rectangle(
+            content=rio.Row(
+                sidebar(
+                    user=self.current_user,
+                    active_page=self.active_page,
+                    on_navigate=lambda p: self.navigate(p, None),
+                    on_sign_out=self._sign_out,
+                    on_toggle_theme=self._toggle_theme,
+                    is_dark_mode=self.is_dark_mode,
+                ),
+                rio.Column(
+                    view_content,
+                    margin_x=1.6,
+                    margin_top=1.2,
+                    margin_bottom=1.6,
+                    grow_x=True,
+                    grow_y=True,
+                    align_y=0.0,
+                    # A flex item's default `min-width: auto` is its content's
+                    # min-content width, so a wide table would push the column
+                    # past the viewport instead of fitting inside it.
+                    min_width=0,
+                ),
                 spacing=0.0,
                 grow_x=True,
                 grow_y=True,
-                align_y=0.0,
-            )
-
-        return rio.Row(
-            sidebar(
-                user=self.current_user,
-                active_page=self.active_page,
-                on_navigate=lambda p: self.navigate(p, None),
-                on_sign_out=self._sign_out,
-                on_toggle_theme=self._toggle_theme,
-                is_dark_mode=self.is_dark_mode,
             ),
-            rio.Column(
-                view_content,
-                margin_x=1.2,
-                margin_top=1.0,
-                margin_bottom=1.4,
-                grow_x=True,
-                grow_y=True,
-                align_y=0.0,
-                # A flex item's default `min-width: auto` is its content's
-                # min-content width, so a wide table would push the column past
-                # the viewport instead of fitting inside it.
-                min_width=0,
-            ),
-            spacing=0.0,
+            fill=t.canvas,
             grow_x=True,
             grow_y=True,
         )
 
-    def _mobile_bar(self) -> rio.Component:
-        """The compact top bar used below the sidebar breakpoint."""
-        av = self.current_user.avatar if self.current_user else None
-
-        return rio.Rectangle(
-            content=rio.Row(
-                rio.Rectangle(
-                    content=rio.Icon(
-                        "material/candlestick-chart",
-                        fill=rio.Color.from_hex("#0A0E14"),
-                        min_width=0.9,
-                        min_height=0.9,
-                    ),
-                    fill=COLOR_ACCENT,
-                    corner_radius=0.35,
-                    margin=0.25,
-                ),
-                rio.Text(
-                    "CYCLE TRACKER",
-                    font_size=0.72,
-                    font_weight="bold",
-                    all_caps=True,
-                    overflow="wrap",
-                    min_width=6.0,
-                ),
-                rio.Spacer(),
-                rio.IconButton(
-                    icon="material/dark-mode" if self.is_dark_mode else "material/light-mode",
-                    style="minor",
-                    color="neutral",
-                    min_size=1.9,
-                    on_press=self._toggle_theme,
-                ),
-                rio.IconButton(
-                    icon="material/menu" if not self.is_mobile_menu_open else "material/close",
-                    style="major" if self.is_mobile_menu_open else "minor",
-                    color="primary" if self.is_mobile_menu_open else "neutral",
-                    min_size=1.9,
-                    on_press=self._toggle_mobile_menu,
-                ),
-                spacing=0.3,
-                margin_x=0.5,
-                margin_y=0.3,
-                align_y=0.5,
-                grow_x=True,
-            ),
-            fill=COLOR_SURFACE_CARD,
-            corner_radius=0.0,
-            grow_x=True,
-        )
-
 
 def build_app(db_path: Optional[str] = None) -> rio.App:
-    """Factory creating the configured Rio Application with custom dark theme and stock logo favicon."""
+    """Factory creating the configured Rio application."""
     ServiceContainer.get(db_path=db_path)
 
     # The `pages` package holds one module per URL. Passing the folder
@@ -405,7 +371,9 @@ def build_app(db_path: Optional[str] = None) -> rio.App:
     return rio.App(
         build=RootComponent,
         name="Stock Cycle Tracker",
-        theme=create_dark_theme(),
+        # Light first: the product is a document, and a light canvas is what a
+        # table of reference dates should sit on. The dark theme is a full peer.
+        theme=(create_light_theme(), create_dark_theme()),
         assets_dir=ASSETS_DIR,
         icon=FAVICON_PATH if FAVICON_PATH.exists() else None,
         pages=pages_dir,
