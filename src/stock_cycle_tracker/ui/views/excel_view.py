@@ -17,6 +17,7 @@ import rio
 
 from stock_cycle_tracker.services.excel_service import ExcelImportResult
 from stock_cycle_tracker.ui.design import (
+    rail_width,
     SIZE_BODY,
     SIZE_H3,
     SIZE_LABEL,
@@ -557,7 +558,7 @@ class ExcelView(rio.Component):
         # card's text wraps inside the viewport instead of widening the page.
         width = content_width(
             self.session,
-            rail=0.0 if is_mobile else 15.5,
+            rail=0.0 if is_mobile else rail_width(self.session),
             gutter=96 if is_mobile else 128,
         )
         column = max(8.0, width - 3.0) if is_mobile else max(14.0, (width - 1.2) / 2.0)

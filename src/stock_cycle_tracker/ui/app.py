@@ -28,6 +28,7 @@ from stock_cycle_tracker.ui.session_auth import (
     store_session_token,
 )
 from stock_cycle_tracker.ui.shell import (
+    SIDEBAR_COLLAPSED_WIDTH,
     SIDEBAR_WIDTH,
     mobile_bar,
     mobile_menu,
@@ -97,6 +98,7 @@ class RootComponent(rio.Component):
     selected_stock: Optional[str] = None
     is_mobile_menu_open: bool = False
     is_dark_mode: bool = False
+    is_sidebar_collapsed: bool = False
     current_user: Optional[User] = None
     is_auth_modal_open: bool = False
     auth_modal_initial_tab: str = "signin"
@@ -114,6 +116,13 @@ class RootComponent(rio.Component):
 
     def _toggle_mobile_menu(self) -> None:
         self.is_mobile_menu_open = not self.is_mobile_menu_open
+
+    def _toggle_sidebar(self) -> None:
+        self.is_sidebar_collapsed = not self.is_sidebar_collapsed
+        # Pages size their text from the rail's width, so the state has to be
+        # readable from the session. Without this a page keeps the expanded
+        # width and overflows the moment the rail folds.
+        self.session.sidebar_collapsed = self.is_sidebar_collapsed
 
     def _toggle_theme(self) -> None:
         self.is_dark_mode = not self.is_dark_mode
@@ -206,6 +215,10 @@ class RootComponent(rio.Component):
         self.selected_stock = current("selected_stock")
         self.is_mobile_menu_open = bool(current("is_mobile_menu_open", False))
         self.is_dark_mode = bool(current("is_dark_mode", False))
+        self.is_sidebar_collapsed = bool(current("is_sidebar_collapsed", False))
+        # Publish the rail state before the first build, so the first page
+        # already sizes itself against the correct width.
+        self.session.sidebar_collapsed = self.is_sidebar_collapsed
         self.is_auth_modal_open = bool(current("is_auth_modal_open", False))
         self.auth_modal_initial_tab = current("auth_modal_initial_tab", "signin") or "signin"
 
@@ -334,7 +347,9 @@ class RootComponent(rio.Component):
                     on_navigate=lambda p: self.navigate(p, None),
                     on_sign_out=self._sign_out,
                     on_toggle_theme=self._toggle_theme,
+                    on_toggle_collapse=self._toggle_sidebar,
                     is_dark_mode=self.is_dark_mode,
+                    is_collapsed=self.is_sidebar_collapsed,
                 ),
                 rio.Column(
                     view_content,

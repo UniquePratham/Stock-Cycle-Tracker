@@ -15,6 +15,7 @@ import rio
 from stock_cycle_tracker.domain.models import CycleAnalysis, PriceType
 from stock_cycle_tracker.ui.components.chart import create_cycle_plotly_figure
 from stock_cycle_tracker.ui.design import (
+    rail_width,
     HAIRLINE,
     SIZE_BODY,
     SIZE_H3,
@@ -458,7 +459,7 @@ class StockDetailView(rio.Component):
         is_portrait = self.session.window_height > self.session.window_width
         width = content_width(
             self.session,
-            rail=0.0 if is_mobile else 15.5,
+            rail=0.0 if is_mobile else rail_width(self.session),
             gutter=48 if is_mobile else 128,
         )
 
