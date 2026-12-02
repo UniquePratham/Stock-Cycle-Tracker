@@ -30,7 +30,7 @@ A research-driven stock cycle analysis application built in Python using the **R
 
 - **Multiple Stocks & Multiple Independent Cycles**: Track `RELIANCE Cycle 1 (10-Jan-2014)`, `Cycle 2 (30-Jan-2016)`, etc., simultaneously.
 - **Exchange Preference**: Resolves via **NSE** first, **BSE** second, and fallback third.
-- **Rio Web UI**: Clean, research-oriented dashboard with interactive search, filters, metrics, and stock cycle management.
+- **Rio Web UI**: A light-first research workstation with a sidebar rail, a summary strip, a proportional cycle table, and a mobile card layout.
 - **Plotly Visualizations**: Interactive price charts displaying historical prices, reference High dashed lines, and reference date markers.
 - **Bulk Excel Ingestion & Export**: Upload spreadsheets with `Stock Name` and `Reference Date`, and export full 18-column analytical reports.
 - **Rule-Based Alerts**: Set triggers on percentage thresholds, bucket transitions, or reference High crossovers.
@@ -201,11 +201,39 @@ Run the full pytest suite:
 ```bash
 pytest
 ```
-Expected output: **48 passed in ~4s (100% pass rate)**.
+Expected output: **80 passed in ~6s (100% pass rate)**.
 
 ---
 
-## 8. URLs and Accounts
+## 8. Interface
+
+The UI is a light-first research workstation built entirely in Rio. There is no
+separate frontend build step.
+
+- **Design tokens** live in `ui/theme.py`. Colours are resolved per session with
+  `tokens(session)`, so the light and dark themes are both real. The navigation
+  rail stays dark in both, which is what gives the content column its document
+  feel.
+- **Primitives** live in `ui/design.py`: `surface_card`, `metric`,
+  `section_heading`, `badge`, `notice`, `empty_state`, `table_header`,
+  `table_row`. Every screen is assembled from these, so a card or a metric looks
+  the same everywhere.
+- **Shell** lives in `ui/shell.py`: a sidebar rail on desktop, a compact bar and
+  drawer below 62 font-heights.
+- **Motion** is hover-only and 120–200ms. Nothing autoplays, so a
+  `prefers-reduced-motion` visitor loses nothing but the lift.
+
+Two Rio details worth knowing before editing the UI:
+
+- `stroke_width` is measured in **font-height units**, not pixels. `1.0` paints
+  a 16px border; `HAIRLINE` (0.0625) is one device pixel.
+- A `Text` with `overflow="wrap"` shrinks to its longest word unless it is given
+  a `min_width`, and that min-content width propagates up through every ancestor.
+  State widths on headings, and leave page columns at `min_width=0`.
+
+---
+
+## 9. URLs and Accounts
 
 Every page has a real URL, so a link can be bookmarked or opened in a new tab.
 
