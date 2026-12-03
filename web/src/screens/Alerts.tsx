@@ -75,7 +75,7 @@ export function Alerts() {
   };
 
   return (
-    <>
+    <div className="page">
       <div className="page-head">
         <div>
           <h1>Alerts</h1>
@@ -246,6 +246,6 @@ export function Alerts() {
           )}
         </section>
       </div>
-    </>
+    </div>
   );
 }

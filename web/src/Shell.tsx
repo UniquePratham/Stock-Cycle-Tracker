@@ -126,7 +126,7 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
         </div>
       </aside>
 
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div className="main-column">
         <div className="mobile-bar">
           <div className="rail-brand">
             <Logo size={28} />

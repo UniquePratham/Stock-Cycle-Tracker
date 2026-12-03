@@ -86,7 +86,7 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
   };
 
   return (
-    <>
+    <div className="page">
       <div className="page-head">
         <div>
           <h1>Cycles</h1>
@@ -267,6 +267,6 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -22,8 +22,13 @@ declare global {
   }
 }
 
-/** Where the server writes replies. Relative to the iframe's own origin. */
-const OUTBOX = "/rio/assets/user/outbox.json";
+/** Where the server writes replies. Relative to the iframe's own origin.
+ *
+ * The channel name is baked into the HTML by the Python host, so two sessions
+ * never share an outbox file. */
+const CHANNEL =
+  (document.querySelector('meta[name="rio-channel"]') as HTMLMetaElement | null)?.content ?? "";
+const OUTBOX = `/rio/assets/user/outbox-${CHANNEL}.json`;
 
 const inbox = new Map<string, Reply>();
 let nextId = 1;
@@ -36,19 +41,42 @@ function send(payload: unknown): boolean {
   return true;
 }
 
-/** Fetch the outbox and file every reply it holds. */
-async function drain(): Promise<void> {
+/** Fetch the outbox and file every reply it holds. Returns the ids taken. */
+async function drain(): Promise<string[]> {
   try {
     const response = await fetch(`${OUTBOX}?t=${Date.now()}`, { cache: "no-store" });
-    if (!response.ok) return;
+    if (!response.ok) return [];
     const body = (await response.json()) as { replies?: Reply[] };
+    const taken: string[] = [];
     for (const reply of body.replies ?? []) {
-      if (reply && typeof reply.id === "string") inbox.set(reply.id, reply);
+      if (reply && typeof reply.id === "string") {
+        inbox.set(reply.id, reply);
+        taken.push(reply.id);
+      }
     }
+    return taken;
   } catch {
     // A missing outbox is normal before the first request.
+    return [];
   }
 }
+
+/**
+ * Tell the server which replies have been taken.
+ *
+ * The server appends replies so two in-flight requests cannot overwrite each
+ * other. Naming the ids keeps the file from growing without risking a reply
+ * that arrived between the fetch and this acknowledgement.
+ */
+function acknowledge(ids: string[]): void {
+  if (ids.length === 0) return;
+  if (typeof window.rioSendMessage === "function") {
+    window.rioSendMessage({ id: `ack-${nextId++}`, action: "ack", payload: { ids } });
+  }
+}
+
+/** Expose the inbox for diagnostics. Harmless in production. */
+(window as unknown as { __rioInbox?: Map<string, Reply> }).__rioInbox = inbox;
 
 /**
  * Poll while any request is outstanding.
@@ -57,6 +85,9 @@ async function drain(): Promise<void> {
  * server writes the outbox asynchronously, so a request sent just before the
  * loop exits would never be read. It idles for a short grace period instead of
  * stopping the instant `outstanding` reaches zero.
+ *
+ * `pumping` is a guard against two loops, not a latch: it is cleared in
+ * `finally`, and a new request restarts the loop if it has stopped.
  */
 async function pump() {
   if (pumping) return;
@@ -71,7 +102,10 @@ async function pump() {
       } else {
         idleTicks = 0;
       }
-      await drain();
+      const taken = await drain();
+      // Clear only what was taken, so a reply written between the fetch and
+      // this acknowledgement is not lost.
+      acknowledge(taken);
       await new Promise((resolve) => window.setTimeout(resolve, 60));
     }
   } finally {
