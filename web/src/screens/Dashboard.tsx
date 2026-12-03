@@ -83,7 +83,7 @@ export function Dashboard({
   const buckets = Array.from(new Set(analyses.map((row) => row.bucket))).sort();
 
   return (
-    <>
+    <div className="page">
       <div className="page-head">
         <div>
           <h1>Cycle overview</h1>
@@ -215,64 +215,67 @@ export function Dashboard({
           )}
         </div>
       ) : (
-        <div className="list">
-          <div
-            className="row row-head"
-            style={{ gridTemplateColumns: "1.5fr 0.5fr 1fr 1fr 0.9fr 1.1fr 0.8fr 0.5fr" }}
-          >
-            <span>Stock</span>
-            <span>Cycle</span>
-            <span>Research date</span>
-            <span>Resolved</span>
-            <span>Ref high</span>
-            <span>Price</span>
-            <span>Change</span>
-            <span />
-          </div>
-
-          {filtered.map((row) => (
+        <div className="scroll-area">
+          <div className="list">
             <div
-              key={`${row.symbol}-${row.cycleNumber}`}
-              className="row"
+              className="row row-head"
               style={{ gridTemplateColumns: "1.5fr 0.5fr 1fr 1fr 0.9fr 1.1fr 0.8fr 0.5fr" }}
             >
-              <div className="row-stock">
-                <span className="row-symbol">{row.symbol}</span>
-                <span className="row-company">{row.company}</span>
-              </div>
-              <span className="num" style={{ color: "var(--muted)" }}>
-                #{row.cycleNumber}
-              </span>
-              <span className="num">{row.researchDate}</span>
-              <span className="num" style={{ color: "var(--muted)" }}>
-                {row.resolvedDate}
-              </span>
-              <span className="num">₹{row.referenceHigh}</span>
-              <span className="num" style={{ whiteSpace: "nowrap" }}>
-                ₹{row.currentPrice}
-                <span className="unit"> {row.priceType}</span>
-              </span>              <span className={`signal ${row.change >= 0 ? "signal-up" : "signal-down"}`}>
-                {row.change >= 0 ? <IconArrowUp /> : <IconArrowDown />}
-                {row.change >= 0 ? "+" : ""}
-                {row.change.toFixed(2)}%
-              </span>
-              <div className="row-actions">
-                <button
-                  className="icon-btn"
-                  onClick={() => onOpenChart(row.symbol)}
-                  aria-label={`Open the ${row.symbol} chart`}
-                >
-                  <IconChart size={16} />
-                </button>
-              </div>
+              <span>Stock</span>
+              <span>Cycle</span>
+              <span>Research date</span>
+              <span>Resolved</span>
+              <span>Ref high</span>
+              <span>Price</span>
+              <span>Change</span>
+              <span />
             </div>
-          ))}
+
+            {filtered.map((row) => (
+              <div
+                key={`${row.symbol}-${row.cycleNumber}`}
+                className="row"
+                style={{ gridTemplateColumns: "1.5fr 0.5fr 1fr 1fr 0.9fr 1.1fr 0.8fr 0.5fr" }}
+              >
+                <div className="row-stock">
+                  <span className="row-symbol">{row.symbol}</span>
+                  <span className="row-company">{row.company}</span>
+                </div>
+                <span className="num" style={{ color: "var(--muted)" }}>
+                  #{row.cycleNumber}
+                </span>
+                <span className="num">{row.researchDate}</span>
+                <span className="num" style={{ color: "var(--muted)" }}>
+                  {row.resolvedDate}
+                </span>
+                <span className="num">₹{row.referenceHigh}</span>
+                <span className="num" style={{ whiteSpace: "nowrap" }}>
+                  ₹{row.currentPrice}
+                  <span className="unit"> {row.priceType}</span>
+                </span>
+                <span className={`signal ${row.change >= 0 ? "signal-up" : "signal-down"}`}>
+                  {row.change >= 0 ? <IconArrowUp /> : <IconArrowDown />}
+                  {row.change >= 0 ? "+" : ""}
+                  {row.change.toFixed(2)}%
+                </span>
+                <div className="row-actions">
+                  <button
+                    className="icon-btn"
+                    onClick={() => onOpenChart(row.symbol)}
+                    aria-label={`Open the ${row.symbol} chart`}
+                  >
+                    <IconChart size={16} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
-      <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 16 }}>
+      <p className="list-foot">
         <IconSearch size={13} /> {filtered.length} of {analyses.length} cycles shown
       </p>
-    </>
+    </div>
   );
 }

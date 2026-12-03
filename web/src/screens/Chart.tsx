@@ -93,7 +93,7 @@ export function Chart({ symbol, onBack }: { symbol: string; onBack: () => void }
   const active = data.analyses[selected];
 
   return (
-    <>
+    <div className="page">
       <div className="page-head">
         <div>
           <button className="btn btn-quiet" onClick={onBack} style={{ marginBottom: 8 }}>
@@ -280,6 +280,6 @@ export function Chart({ symbol, onBack }: { symbol: string; onBack: () => void }
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }

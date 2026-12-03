@@ -84,7 +84,7 @@ export function Excel() {
   };
 
   return (
-    <>
+    <div className="page">
       <div className="page-head">
         <div>
           <h1>Excel</h1>
@@ -199,6 +199,6 @@ export function Excel() {
           <span>{message.text}</span>
         </div>
       )}
-    </>
+    </div>
   );
 }

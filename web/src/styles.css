@@ -133,19 +133,24 @@ html[data-theme="light"] {
   --paper: #f7f7f4;
   --paper-2: #ffffff;
   --paper-3: #f0f1ed;
-  --ink: #202820;
-  --ink-2: #3d4640;
-  --muted: #737d76;
-  --rule: #e5e9e4;
+  /* Warm-neutral ink, the same family as the dark theme's. A green-tinted ink
+     would read as a second brand. */
+  --ink: #1c1f26;
+  --ink-2: #3a3f49;
+  --muted: #6f7480;
+  --rule: #e4e5e8;
   --light: #ffffff;
-  --shade: #d8dcd6;
+  --shade: #d8d9dd;
 
-  --accent: #317a60;
+  /* The same periwinkle as the dark theme, deepened for contrast on a light
+     ground. A different hue here would make the two themes look like two
+     different products. */
+  --accent: #3e4999;
   --accent-ink: #ffffff;
-  --accent-hi: #3d8f71;
-  --accent-deep: #245c48;
-  --accent-soft: #e3efe9;
-  --focus: #317a60;
+  --accent-hi: #4a57b0;
+  --accent-deep: #2f3878;
+  --accent-soft: #e6e9f8;
+  --focus: #3e4999;
   --apricot: #b4762f;
 
   --glass: rgba(255, 255, 255, 0.72);
@@ -359,7 +364,10 @@ html[data-theme="light"] .field select:focus {
 .shell {
   display: grid;
   grid-template-columns: auto 1fr;
-  height: 100%;
+  /* The shell is exactly the window. Nothing outside the list scrolls. */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .rail {
@@ -383,6 +391,19 @@ html[data-theme="light"] .field select:focus {
   align-items: center;
   gap: 10px;
   min-height: 40px;
+  /* The brand text must not spill out of the collapsed strip. */
+  overflow: hidden;
+}
+.rail-brand > div {
+  min-width: 0;
+  overflow: hidden;
+}
+.rail[data-collapsed="true"] .rail-brand {
+  justify-content: center;
+  gap: 0;
+}
+.rail[data-collapsed="true"] .rail-brand > div {
+  display: none;
 }
 .rail-mark {
   display: grid;
@@ -426,6 +447,14 @@ html[data-theme="light"] .field select:focus {
   text-align: left;
   white-space: nowrap;
   transition: background 160ms ease, color 160ms ease;
+  /* The default focus ring is a hard white box that reads as a stray border on
+     a dark rail. A focus-visible ring in the accent is the accessible
+     replacement, and it only appears for keyboard users. */
+  outline: none;
+}
+.rail-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .rail-item:hover {
   background: rgba(255, 255, 255, 0.05);
@@ -475,13 +504,61 @@ html[data-theme="light"] .field select:focus {
   display: none;
 }
 
+.main-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .main {
-  overflow-y: auto;
+  /* The page itself never scrolls. The column is a flex stack: the header and
+     the tally keep their height, and the list takes the rest and scrolls. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: var(--space-xl) var(--space-2xl) var(--space-2xl);
 }
 .main-inner {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
   max-width: 1180px;
   margin: 0 auto;
+  width: 100%;
+}
+
+/* A screen is a fixed frame: the heading stays put and the body scrolls. */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.page > .page-head {
+  flex: none;
+}
+.page > .scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+/* The one scrollable region. `min-height: 0` is what lets a flex child shrink
+   below its content height so its own overflow can engage. */
+.scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the scrollbar so the last row is not clipped by it. */
+  padding-right: 4px;
 }
 
 .page-head {
@@ -526,6 +603,17 @@ html[data-theme="light"] .field select:focus {
 .list {
   display: flex;
   flex-direction: column;
+}
+
+/* The count under the list is part of the fixed frame, not the scroll area. */
+.list-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  padding-top: var(--space-md);
+  flex: none;
 }
 
 .row {
