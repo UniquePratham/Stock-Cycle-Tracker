@@ -244,12 +244,16 @@ export function Dashboard({
                 <span className="num" style={{ color: "var(--muted)" }}>
                   #{row.cycleNumber}
                 </span>
-                <span className="num">{row.researchDate}</span>
-                <span className="num" style={{ color: "var(--muted)" }}>
+                <span className="num" data-label="Research">
+                  {row.researchDate}
+                </span>
+                <span className="num" data-label="Resolved" style={{ color: "var(--muted)" }}>
                   {row.resolvedDate}
                 </span>
-                <span className="num">₹{row.referenceHigh}</span>
-                <span className="num" style={{ whiteSpace: "nowrap" }}>
+                <span className="num" data-label="Ref high">
+                  ₹{row.referenceHigh}
+                </span>
+                <span className="num" data-label="Price" style={{ whiteSpace: "nowrap" }}>
                   ₹{row.currentPrice}
                   <span className="unit"> {row.priceType}</span>
                 </span>

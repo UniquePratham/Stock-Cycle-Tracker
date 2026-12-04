@@ -30,12 +30,9 @@ export function Landing({
           <a className="btn btn-quiet" href="#method">
             How it works
           </a>
-          <button className="btn btn-quiet" onClick={onSignIn}>
-            Sign in
-          </button>
-          <button className="btn" onClick={onSignUp}>
-            Create account
-          </button>
+          {/* The hero carries the two account actions. Repeating them here
+              gave the page four buttons for two destinations, and the pair in
+              the header competed with the pair that matters. */}
         </div>
       </header>
 
@@ -63,7 +60,6 @@ export function Landing({
               {demoEnabled ? "Create account" : "Sign in"}
             </button>
           </div>
-
           <div className="hero-facts">
             <span className="hero-fact">
               <IconHistory size={15} /> Annual recurrence

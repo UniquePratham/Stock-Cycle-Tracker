@@ -54,16 +54,17 @@ class AlertService:
         condition_type: AlertConditionType,
         threshold_value: float = 0.0,
         target_bucket: Optional[str] = None,
+        user_id: Optional[int] = None,
     ) -> AlertRule:
         sym = stock_symbol.strip().upper()
         with self.db.get_connection() as conn:
             cur = conn.cursor()
             cur.execute(
                 """
-                INSERT INTO alerts (stock_symbol, cycle_number, condition_type, threshold_value, target_bucket, is_enabled)
-                VALUES (?, ?, ?, ?, ?, 1)
+                INSERT INTO alerts (user_id, stock_symbol, cycle_number, condition_type, threshold_value, target_bucket, is_enabled)
+                VALUES (?, ?, ?, ?, ?, ?, 1)
                 """,
-                (sym, cycle_number, condition_type.value, threshold_value, target_bucket),
+                (user_id, sym, cycle_number, condition_type.value, threshold_value, target_bucket),
             )
             conn.commit()
             new_id = cur.lastrowid
@@ -77,10 +78,24 @@ class AlertService:
                 is_enabled=True,
             )
 
-    def list_alerts(self) -> List[AlertRule]:
+    def list_alerts(self, user_id: Optional[int] = None) -> List[AlertRule]:
+        """Rules owned by `user_id`.
+
+        The `alerts` table has carried a `user_id` column since the workspace
+        model landed, but nothing ever wrote or filtered on it, so every account
+        saw every other account's rules. The filter is strict: an alert is a
+        personal rule, so a row with no owner belongs to nobody rather than to
+        everybody. `DatabaseManager` backfills the orphans once, on startup.
+        """
         with self.db.get_connection() as conn:
             cur = conn.cursor()
-            cur.execute("SELECT * FROM alerts ORDER BY id DESC")
+            if user_id is None:
+                cur.execute("SELECT * FROM alerts ORDER BY id DESC")
+            else:
+                cur.execute(
+                    "SELECT * FROM alerts WHERE user_id = ? ORDER BY id DESC",
+                    (user_id,),
+                )
             return [
                 AlertRule(
                     id=row["id"],
@@ -96,22 +111,38 @@ class AlertService:
                 for row in cur.fetchall()
             ]
 
-    def toggle_alert(self, alert_id: int, is_enabled: bool) -> bool:
+    def toggle_alert(self, alert_id: int, is_enabled: bool, user_id: Optional[int] = None) -> bool:
         with self.db.get_connection() as conn:
             cur = conn.cursor()
-            cur.execute("UPDATE alerts SET is_enabled = ? WHERE id = ?", (int(is_enabled), alert_id))
+            if user_id is None:
+                cur.execute("UPDATE alerts SET is_enabled = ? WHERE id = ?", (int(is_enabled), alert_id))
+            else:
+                # The owner check is part of the WHERE clause, not a separate
+                # read: a rule id from another account must not be mutable.
+                cur.execute(
+                    "UPDATE alerts SET is_enabled = ? WHERE id = ? AND user_id = ?",
+                    (int(is_enabled), alert_id, user_id),
+                )
             conn.commit()
             return cur.rowcount > 0
 
-    def delete_alert(self, alert_id: int) -> bool:
+    def delete_alert(self, alert_id: int, user_id: Optional[int] = None) -> bool:
         with self.db.get_connection() as conn:
             cur = conn.cursor()
-            cur.execute("DELETE FROM alerts WHERE id = ?", (alert_id,))
+            if user_id is None:
+                cur.execute("DELETE FROM alerts WHERE id = ?", (alert_id,))
+            else:
+                cur.execute(
+                    "DELETE FROM alerts WHERE id = ? AND user_id = ?",
+                    (alert_id, user_id),
+                )
             conn.commit()
             return cur.rowcount > 0
 
-    def evaluate_analyses(self, analyses: List[CycleAnalysis]) -> List[AlertTriggerEvent]:
-        alerts = self.list_alerts()
+    def evaluate_analyses(
+        self, analyses: List[CycleAnalysis], user_id: Optional[int] = None
+    ) -> List[AlertTriggerEvent]:
+        alerts = self.list_alerts(user_id)
         enabled_alerts = [a for a in alerts if a.is_enabled]
         if not enabled_alerts or not analyses:
             return []

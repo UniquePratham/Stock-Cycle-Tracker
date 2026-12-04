@@ -148,4 +148,20 @@ class DatabaseManager:
                 conn.execute("ALTER TABLE alerts ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE")
             except sqlite3.OperationalError:
                 pass
+            # `add_alert` never wrote `user_id`, so every alert created before
+            # the column was honoured is an orphan. Alerts are personal rules,
+            # not shared ones, so an orphan is invisible to everyone rather than
+            # visible to everyone. Backfill them to the earliest account, which
+            # is the owner of this database, so no existing rule is lost.
+            try:
+                conn.execute(
+                    """
+                    UPDATE alerts
+                    SET user_id = (SELECT id FROM users ORDER BY id ASC LIMIT 1)
+                    WHERE user_id IS NULL
+                      AND EXISTS (SELECT 1 FROM users)
+                    """
+                )
+            except sqlite3.OperationalError:
+                pass
             conn.commit()
