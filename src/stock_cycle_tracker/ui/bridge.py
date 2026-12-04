@@ -338,9 +338,11 @@ def _handle_chart(session: rio.Session, payload: dict[str, Any]) -> dict[str, An
 
 def _handle_alerts(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
     container = ServiceContainer.get()
-    alerts = container.alert_service.list_alerts()
+    user = current_user(session)
+    user_id = user.id if user else None
+    alerts = container.alert_service.list_alerts(user_id)
     analyses = container.cycle_service.get_dashboard_analyses()
-    triggered = container.alert_service.evaluate_analyses(analyses)
+    triggered = container.alert_service.evaluate_analyses(analyses, user_id)
 
     return {
         "rules": [
@@ -372,28 +374,33 @@ def _handle_add_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str
     from stock_cycle_tracker.services.alert_service import AlertConditionType
 
     container = ServiceContainer.get()
+    user = current_user(session)
     container.alert_service.add_alert(
         stock_symbol=str(payload.get("symbol", "")).strip().upper(),
         cycle_number=int(payload.get("cycleNumber", 1)),
         condition_type=AlertConditionType(str(payload.get("condition", "PERCENTAGE_BELOW"))),
         threshold_value=float(payload.get("threshold", 0.0)),
         target_bucket=payload.get("targetBucket") or None,
+        user_id=user.id if user else None,
     )
     return {"ok": True}
 
 
 def _handle_toggle_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
     container = ServiceContainer.get()
+    user = current_user(session)
     container.alert_service.toggle_alert(
         int(payload["id"]),
         bool(payload.get("enabled", True)),
+        user.id if user else None,
     )
     return {"ok": True}
 
 
 def _handle_delete_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
     container = ServiceContainer.get()
-    container.alert_service.delete_alert(int(payload["id"]))
+    user = current_user(session)
+    container.alert_service.delete_alert(int(payload["id"]), user.id if user else None)
     return {"ok": True}
 
 

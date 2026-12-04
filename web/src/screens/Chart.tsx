@@ -256,12 +256,13 @@ export function Chart({ symbol, onBack }: { symbol: string; onBack: () => void }
           <span>Bucket</span>
         </div>
         {data.analyses.map((analysis, index) => (
-          <div
+          <button
             key={analysis.cycleNumber}
-            className="row"
+            type="button"
+            className="row row-button"
+            aria-pressed={index === selected}
             style={{
               gridTemplateColumns: "0.6fr 1fr 1fr 1fr 0.8fr 1fr",
-              cursor: "pointer",
               background: index === selected ? "rgba(255,255,255,0.03)" : undefined,
             }}
             onClick={() => setSelected(index)}
@@ -277,7 +278,7 @@ export function Chart({ symbol, onBack }: { symbol: string; onBack: () => void }
               {analysis.change.toFixed(2)}%
             </span>
             <span>{analysis.bucket}</span>
-          </div>
+          </button>
         ))}
       </div>
     </div>

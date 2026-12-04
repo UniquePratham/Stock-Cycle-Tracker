@@ -221,3 +221,87 @@ def test_demo_user_is_reused(auth):
     first = auth.get_or_create_demo_user()
     second = auth.get_or_create_demo_user()
     assert first.id == second.id
+
+# ---------------------------------------------------------------------------
+# Alert ownership
+# ---------------------------------------------------------------------------
+
+
+def _two_users(db: DatabaseManager) -> tuple[int, int]:
+    """Two real accounts, because `alerts.user_id` is a foreign key."""
+    with db.get_connection() as conn:
+        ids = []
+        for name in ("owner", "stranger"):
+            cur = conn.execute(
+                "INSERT INTO users (username, email, password_hash, salt, full_name, avatar_id)"
+                " VALUES (?, ?, 'x', 'y', ?, 'bull_trader')",
+                (name, f"{name}@example.com", name.title()),
+            )
+            ids.append(cur.lastrowid)
+        conn.commit()
+    return ids[0], ids[1]
+
+
+def test_alerts_are_scoped_to_their_owner(repo: StockCycleRepository) -> None:
+    """A rule created by one account must not be visible to another.
+
+    `alerts` carried a `user_id` column that nothing wrote or filtered on, so
+    every account saw every other account's rules. This is the regression guard
+    for that leak.
+    """
+    from stock_cycle_tracker.services.alert_service import AlertConditionType, AlertService
+
+    first, second = _two_users(repo.db)
+    service = AlertService(repo.db)
+    service.add_alert("TCS", 1, AlertConditionType.PERCENTAGE_BELOW, -10.0, user_id=first)
+    service.add_alert("INFY", 1, AlertConditionType.PERCENTAGE_ABOVE, 10.0, user_id=second)
+
+    assert [a.stock_symbol for a in service.list_alerts(first)] == ["TCS"]
+    assert [a.stock_symbol for a in service.list_alerts(second)] == ["INFY"]
+    assert service.list_alerts(9999) == []
+
+
+def test_another_account_cannot_toggle_or_delete_a_rule(repo: StockCycleRepository) -> None:
+    """The owner check is part of the write, not a separate read."""
+    from stock_cycle_tracker.services.alert_service import AlertConditionType, AlertService
+
+    owner, stranger = _two_users(repo.db)
+    service = AlertService(repo.db)
+    rule = service.add_alert("TCS", 1, AlertConditionType.PERCENTAGE_BELOW, -10.0, user_id=owner)
+
+    assert service.toggle_alert(rule.id, False, user_id=stranger) is False
+    assert service.delete_alert(rule.id, user_id=stranger) is False
+    assert service.list_alerts(owner)[0].is_enabled is True
+
+    assert service.toggle_alert(rule.id, False, user_id=owner) is True
+    assert service.list_alerts(owner)[0].is_enabled is False
+
+
+def test_orphan_alerts_are_backfilled_to_the_first_account() -> None:
+    """Rows written before `user_id` was honoured belong to the database owner.
+
+    Leaving them NULL would make them invisible to everyone; leaving them
+    visible to everyone is the leak this guards against.
+    """
+    from stock_cycle_tracker.services.alert_service import AlertService
+
+    db = DatabaseManager(":memory:")
+    with db.get_connection() as conn:
+        conn.execute(
+            "INSERT INTO users (username, email, password_hash, salt, full_name, avatar_id)"
+            " VALUES ('owner', 'o@example.com', 'x', 'y', 'Owner', 'bull_trader')"
+        )
+        conn.execute(
+            "INSERT INTO alerts (stock_symbol, cycle_number, condition_type, threshold_value)"
+            " VALUES ('TCS', 1, 'PERCENTAGE_BELOW', -10.0)"
+        )
+        conn.commit()
+
+    # Re-running the schema init is what the app does on every startup.
+    db._init_schema()
+
+    with db.get_connection() as conn:
+        owner = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()["id"]
+        row = conn.execute("SELECT user_id FROM alerts").fetchone()
+    assert row["user_id"] == owner
+    assert len(AlertService(db).list_alerts(owner)) == 1

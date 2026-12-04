@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call } from "../bridge";
 import type { Avatar, User } from "../types";
 import { IconClose, IconWarning } from "../icons";
@@ -30,6 +30,35 @@ export function AuthDialog({
   const [avatarId, setAvatarId] = useState(avatars[0]?.id ?? "bull_trader");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // Escape closes the dialog, and focus is kept inside it while it is open.
+  // Without this the panel is a visual overlay that a keyboard user can tab
+  // straight out of, into the page behind it.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !panel.current) return;
+      const focusable = panel.current.querySelectorAll<HTMLElement>(
+        'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -66,14 +95,26 @@ export function AuthDialog({
   };
 
   return (
-    <div className="auth-backdrop" onClick={onClose}>
-      <div className="glass auth" onClick={(event) => event.stopPropagation()}>
+    <div className="auth-backdrop" role="presentation" onClick={onClose}>
+      {/* A real dialog: Escape closes it, focus is trapped inside, and the
+          backdrop is a presentation layer rather than a control. The panel
+          stops the click from reaching the backdrop. */}
+      <div
+        className="glass auth"
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-title"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
-            <h2>{mode === "signin" ? "Welcome back" : "Create your account"}</h2>
+            <h2 id="auth-title">
+              {mode === "signin" ? "Sign in" : "Create your account"}
+            </h2>
             <p className="auth-sub">
               {mode === "signin"
-                ? "Sign in to see your tracked cycles."
+                ? "Your tracked cycles are waiting."
                 : "Your stocks, cycles and alerts stay separate from every other account."}
             </p>
           </div>
@@ -150,23 +191,25 @@ export function AuthDialog({
                 <span className="hint">At least 6 characters.</span>
               </div>
               <div className="field">
-                <label>Avatar</label>
-                <div className="avatars">
+                <label id="avatar-label">Avatar</label>
+                <div className="avatars" role="radiogroup" aria-labelledby="avatar-label">
                   {avatars.map((avatar) => (
                     <button
                       key={avatar.id}
                       type="button"
                       className="avatar"
+                      role="radio"
+                      aria-checked={avatarId === avatar.id}
                       data-selected={avatarId === avatar.id}
                       onClick={() => setAvatarId(avatar.id)}
                     >
+                      {/* The avatar's own colour is the identity, not a status
+                          dot. Selection is carried by the border and the
+                          check, so it survives a colour-blind reader. */}
                       <span
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: 999,
-                          background: avatar.color,
-                        }}
+                        className="avatar-swatch"
+                        style={{ background: avatar.color }}
+                        aria-hidden="true"
                       />
                       {avatar.name}
                     </button>

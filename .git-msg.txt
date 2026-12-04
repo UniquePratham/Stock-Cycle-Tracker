@@ -1,0 +1,44 @@
+Fix the phone layout, the light-mode nav, and an alert ownership leak
+
+A design review of the running app found three real defects and a build that
+never reached the browser.
+
+Critical
+- Alerts were not scoped to their owner. `list_alerts()` read every row and
+  `add_alert()` never wrote `user_id`, so a brand-new account opened Alerts to
+  four rules it did not create, and could toggle or delete them. The read and
+  the write now filter on `user_id`, and `DatabaseManager` backfills the orphan
+  rows to the database owner once on startup so no existing rule is lost.
+- At 390px the fixed frame left the list zero height (`clientHeight: 0`), so
+  the stock rows were clipped away entirely and only the footer count showed.
+  Below 900px the page now scrolls as one column and the list keeps its natural
+  height.
+- The 8-column row grid cannot fit 390px: cells overlapped and the price
+  clipped. Below 900px a row is a labelled two-line block instead.
+
+Noticeable
+- `html[data-theme="light"] .rail-item:hover` outranked the active rule, so
+  hovering the active nav item in light mode repainted its background
+  near-white while the label stayed white. The label disappeared.
+- The landing header repeated both account actions, giving four buttons for two
+  destinations.
+- The auth panel was a clickable div with no dialog semantics, no Escape and no
+  focus containment. It is now `role="dialog"` with `aria-modal`, Escape to
+  close and Tab trapped inside.
+- A cycle row on the chart was a div with `onClick`, unreachable by keyboard.
+  It is a real button with `aria-pressed` and a focus ring.
+- `npm run build` wrote `web/dist/index.html`, but the app serves
+  `ui/assets/app.html`, so a build never changed what the app served. A
+  `closeBundle` plugin now copies the bundle to the served path.
+
+Minor
+- "Welcome back" spent the dialog's prime line on a greeting.
+- The avatar picker carried selection by colour alone; it is now a labelled
+  radiogroup with a border and weight cue.
+- Triggered alerts were keyed on `alertId-symbol`, which collides when one rule
+  fires for two cycles.
+
+Tests: three regression tests for the alert leak, proven to fail against the
+old code and pass against the new. Full suite 83 passed.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>

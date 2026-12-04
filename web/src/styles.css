@@ -168,7 +168,11 @@ html[data-theme="light"] .rail {
   border-right-color: var(--rule);
 }
 
-html[data-theme="light"] .rail-item:hover {
+/* `:not([data-active="true"])` is load-bearing. This selector carries the
+   `html[data-theme]` prefix, so it outranks `.rail-item[data-active="true"]`
+   and would repaint the active row's background to near-white while its label
+   stays white — the label disappears on hover. */
+html[data-theme="light"] .rail-item:not([data-active="true"]):hover {
   background: rgba(32, 40, 32, 0.05);
 }
 
@@ -636,6 +640,23 @@ html[data-theme="light"] .field select:focus {
   background: transparent;
 }
 
+/* A row that selects something is a button, so it gets the button's focus
+   ring and a pointer cursor without losing the row grid. */
+.row-button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 .row-stock {
   display: flex;
   flex-direction: column;
@@ -965,9 +986,23 @@ html[data-theme="light"] .field select:focus {
   font-size: 11px;
   transition: border-color 140ms ease, color 140ms ease;
 }
+.avatar:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .avatar[data-selected="true"] {
   border-color: var(--accent);
   color: var(--ink);
+  /* A second, non-colour cue for the selection: the border thickens and the
+     label gains weight, so the choice is legible without the hue. */
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+.avatar-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  flex: none;
 }
 
 /* ── Motion ───────────────────────────────────────────────────────────── */
@@ -1024,6 +1059,58 @@ html[data-theme="light"] .field select:focus {
   }
   .main {
     padding: var(--space-lg) var(--space-md) var(--space-xl);
+  }
+  /* Below 900px the tally and the filter row wrap onto several lines, so a
+     fixed frame leaves the list zero height and the rows are clipped away
+     entirely. On a phone the page scrolls as one column instead, and the list
+     keeps its natural height. */
+  .page {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .page > .scroll-area,
+  .scroll-area {
+    flex: none;
+    overflow: visible;
+    min-height: 0;
+  }
+  /* Eight columns cannot fit 390px: the cells overlap and the price clips.
+     Below 900px a row becomes a two-line block — identity and change on the
+     first line, the dates and the reference on the second — so every value
+     stays readable without a horizontal scroll. */
+  .row {
+    grid-template-columns: 1fr auto !important;
+    gap: 4px var(--space-md);
+    padding: 14px 0;
+  }
+  .row-head {
+    display: none;
+  }
+  .row-stock {
+    grid-column: 1;
+  }
+  .row > .num,
+  .row > .signal {
+    grid-column: 1;
+  }
+  .row > .row-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .row > .signal {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  /* The header row is hidden here, so each value carries its own label. A
+     number with no label is a guess, and the two prices are easy to confuse. */
+  .row > .num[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .row-button {
+    grid-template-columns: 1fr auto !important;
   }
   .shell {
     grid-template-columns: 1fr;
