@@ -75,3 +75,6 @@ web/dist/
 # The reply channel is written at runtime.
 src/stock_cycle_tracker/ui/assets/outbox.json
 src/stock_cycle_tracker/ui/assets/outbox-*.json
+
+# Local commit message scratch file
+.git-msg.txt
