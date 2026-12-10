@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { call } from "./bridge";
 import type { Bootstrap } from "./types";
 import { Landing } from "./screens/Landing";
+import { HowItWorks } from "./screens/HowItWorks";
 import { AuthDialog } from "./screens/AuthDialog";
 import { Shell } from "./Shell";
 
@@ -15,6 +16,9 @@ export function App() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [authOpen, setAuthOpen] = useState<"signin" | "signup" | null>(null);
+  // The signed-out pages. `how` is its own page, not a section on the landing
+  // page, so the nav button navigates rather than scrolling.
+  const [publicPage, setPublicPage] = useState<"landing" | "how">("landing");
 
   useEffect(() => {
     call<Bootstrap>("bootstrap")
@@ -40,10 +44,22 @@ export function App() {
   }
 
   if (!boot.user) {
+    if (publicPage === "how") {
+      return (
+        <HowItWorks
+          onBack={() => setPublicPage("landing")}
+          onSignUp={() => {
+            setPublicPage("landing");
+            setAuthOpen("signup");
+          }}
+        />
+      );
+    }
     return (
       <>
         <Landing
           demoEnabled={boot.demoEnabled}
+          onHowItWorks={() => setPublicPage("how")}
           onSignIn={() => setAuthOpen("signin")}
           onSignUp={() => setAuthOpen("signup")}
           onDemo={async () => {

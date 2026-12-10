@@ -12,7 +12,7 @@ function publishToAssets(): Plugin {
   return {
     name: "publish-to-assets",
     closeBundle() {
-      const target = resolve(__dirname, "../src/stock_cycle_tracker/ui/assets");
+      const target = resolve(__dirname, "backend/src/stock_cycle_tracker/ui/assets");
       mkdirSync(target, { recursive: true });
       copyFileSync(resolve(__dirname, "dist/index.html"), resolve(target, "app.html"));
       this.info("copied dist/index.html -> ui/assets/app.html");

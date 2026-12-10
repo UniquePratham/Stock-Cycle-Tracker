@@ -13,11 +13,13 @@ export function Landing({
   onSignIn,
   onSignUp,
   onDemo,
+  onHowItWorks,
 }: {
   demoEnabled: boolean;
   onSignIn: () => void;
   onSignUp: () => void;
   onDemo: () => void;
+  onHowItWorks: () => void;
 }) {
   return (
     <div className="landing">
@@ -27,9 +29,9 @@ export function Landing({
           <div className="rail-name">Stock Cycle Tracker</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <a className="btn btn-quiet" href="#method">
+          <button className="btn btn-quiet" onClick={onHowItWorks}>
             How it works
-          </a>
+          </button>
           <button className="btn btn-quiet" onClick={onSignIn}>
             Sign in
           </button>
@@ -129,76 +131,6 @@ export function Landing({
             </span>
             <span className="example-label">vs reference high</span>
           </div>
-        </div>
-      </section>
-
-      <section className="method" id="method">
-        <div className="method-head">
-          <h2>How a cycle is built</h2>
-          <p>
-            One worked example, with the real dates. Nothing here is a summary of a summary. This is
-            the same arithmetic the dashboard runs.
-          </p>
-        </div>
-
-        {/* A worked example rather than three abstract steps. The dates are the
-            ones the resolver actually produces for 10 Jan 2014, so a reader can
-            check the claim against the app. */}
-        <ol className="method-steps">
-          <li className="method-step">
-            <div className="method-step-head">
-              <span className="method-num">01</span>
-              <h3>You give a date, not a rule</h3>
-            </div>
-            <p>
-              You enter <strong>10 Jan 2014</strong> for RELIANCE. Only the day and the month are
-              kept; the year is the historical evidence, not part of the anchor.
-            </p>
-            <div className="method-figure">
-              <span className="method-figure-label">Anchor</span>
-              <span className="num">10 January</span>
-            </div>
-          </li>
-
-          <li className="method-step">
-            <div className="method-step-head">
-              <span className="method-num">02</span>
-              <h3>The session resolves forward</h3>
-            </div>
-            <p>
-              10 January 2026 is a Saturday, so the anchor rolls to the next session that actually
-              traded. A holiday rolls the same way. The high of that session becomes the reference.
-            </p>
-            <div className="method-figure">
-              <span className="method-figure-label">Resolved</span>
-              <span className="num">12 Jan 2026</span>
-              <span className="method-figure-note">Sat → Mon</span>
-            </div>
-          </li>
-
-          <li className="method-step">
-            <div className="method-step-head">
-              <span className="method-num">03</span>
-              <h3>Every year is measured against it</h3>
-            </div>
-            <p>
-              The reference high is fixed. Each year the current price is compared to it, and the
-              move lands in a bucket, so the same stock can be read across a decade without
-              re-deriving anything.
-            </p>
-            <div className="method-figure">
-              <span className="method-figure-label">Reference high</span>
-              <span className="num">₹1,478.46</span>
-              <span className="method-figure-note">vs ₹1,341.60 today</span>
-            </div>
-          </li>
-        </ol>
-
-        <div className="method-foot">
-          <p>
-            A weekend or holiday never silently shifts the answer: the resolved session is shown
-            before anything is saved, and the original date is kept beside it.
-          </p>
         </div>
       </section>
 

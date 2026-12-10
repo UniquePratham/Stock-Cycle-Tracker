@@ -4,13 +4,10 @@ Track recurring annual market cycles: pick a historical reference date, and ever
 year the app resolves it to the next trading session and measures the current
 price against that session's high.
 
-Two clients share one backend and one design system:
-
-| | |
-|---|---|
-| **`web-app/`** | React 19 + Vite, served by Rio inside a Webview |
-| **`mobile-app/`** | React Native (Expo), same tokens, same screens |
-| **`src/`** | Python 3.12 backend: Rio, SQLite or Postgres, pandas, yfinance |
+```
+web-app/      the web client and the Python backend it runs on
+mobile-app/   the React Native client, same design tokens
+```
 
 ---
 
@@ -18,23 +15,22 @@ Two clients share one backend and one design system:
 
 ### Web
 
-| Landing | How a cycle is built |
+| Landing | How it works |
 |---|---|
-| ![Landing](docs/screenshots/web-01-landing.png) | ![How it works](docs/screenshots/web-02-how-it-works.png) |
+| ![Landing](web-app/docs/screenshots/web-01-landing.png) | ![How it works](web-app/docs/screenshots/web-02-how-it-works.png) |
 
 | Sign in | Dashboard |
 |---|---|
-| ![Auth](docs/screenshots/web-03-auth.png) | ![Dashboard](docs/screenshots/web-04-dashboard.png) |
+| ![Auth](web-app/docs/screenshots/web-03-auth.png) | ![Dashboard](web-app/docs/screenshots/web-04-dashboard.png) |
 
 | Cycles | Alerts |
 |---|---|
-| ![Cycles](docs/screenshots/web-05-cycles.png) | ![Alerts](docs/screenshots/web-06-alerts.png) |
+| ![Cycles](web-app/docs/screenshots/web-05-cycles.png) | ![Alerts](web-app/docs/screenshots/web-06-alerts.png) |
 
 ### Mobile
 
-The mobile app is React Native (Expo) and reads the same design tokens as the
-web app, so the palette, spacing scale and type scale are one source. Run it
-with `cd mobile-app && npm start`.
+React Native (Expo), reading the same design tokens as the web app, so the
+palette, spacing scale and type scale are one source.
 
 ---
 
@@ -59,6 +55,7 @@ shown before anything is saved, and the original date is kept beside it.
 ### Backend
 
 ```bash
+cd web-app/backend
 python -m venv .venv
 .venv/Scripts/activate          # Windows
 pip install -e .
@@ -74,19 +71,20 @@ python run_app.py --port 8000
 The schema is created on first start, and every migration is additive and
 idempotent, so an existing database upgrades in place.
 
-### Web app
+### Web client
 
 ```bash
 cd web-app
 npm install
-npm run build      # writes dist/ and copies it to the Python asset path
+npm run build      # writes dist/ and copies it to the backend's asset path
 ```
 
 `npm run build` publishes the bundle to
-`src/stock_cycle_tracker/ui/assets/app.html`, which is the file the server
-actually serves. A build that only writes `dist/` would never reach the browser.
+`web-app/backend/src/stock_cycle_tracker/ui/assets/app.html`, which is the file
+the server actually serves. A build that only writes `dist/` would never reach
+the browser.
 
-### Mobile app
+### Mobile client
 
 ```bash
 cd mobile-app
@@ -121,6 +119,8 @@ the phone with no second implementation.
 The Google redirect URI must be exactly
 `<APP_BASE_URL>/auth/google/callback`.
 
+On Render, set the service's **Root Directory** to `web-app/backend`.
+
 ---
 
 ## Design system
@@ -141,8 +141,8 @@ once and the two stay one product.
 ## Tests
 
 ```bash
-python -m pytest -q          # 82 tests
-cd web-app && npm run build  # typecheck + bundle
+cd web-app/backend && python -m pytest -q
+cd web-app && npm run build
 cd mobile-app && npx tsc --noEmit
 ```
 
@@ -150,4 +150,4 @@ cd mobile-app && npx tsc --noEmit
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [web-app/backend/LICENSE](web-app/backend/LICENSE).

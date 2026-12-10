@@ -3,6 +3,9 @@ services:
     name: stock-cycle-tracker
     runtime: python
     plan: free
+    # The backend lives inside web-app/backend, so Render's root directory must
+    # point there. Set Root Directory to `web-app/backend` in the dashboard, or
+    # this file is read from the repo root and the build finds no pyproject.
     buildCommand: pip install -e .
     startCommand: python run_app.py --port 10000 --host 0.0.0.0
     envVars:
