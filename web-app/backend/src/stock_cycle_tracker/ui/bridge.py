@@ -13,12 +13,39 @@ import logging
 from datetime import date
 from typing import Any, Callable, Optional
 
-import rio
-
 from stock_cycle_tracker.domain.models import CycleAnalysis, PriceType
 from stock_cycle_tracker.ui.google_oauth import google_oauth_enabled
 from stock_cycle_tracker.ui.session_auth import current_user
 from stock_cycle_tracker.ui.state import ServiceContainer
+
+
+class Ctx:
+    """What a handler needs from the request.
+
+    A handler reads the session cookie and may set or clear it. Carrying the
+    FastAPI request and response together is what lets the same handler table
+    serve the web bundle and the native app without either knowing about the
+    other.
+    """
+
+    def __init__(self, request: Any, response: Any) -> None:
+        self.request = request
+        self.response = response
+
+    @property
+    def cookies(self) -> Any:
+        return self.request.cookies
+
+    @property
+    def secure(self) -> bool:
+        """True when the request arrived over HTTPS.
+
+        A Secure cookie set over plain HTTP is silently dropped by the browser,
+        so the login would appear to succeed and the next request would be
+        anonymous.
+        """
+        forwarded = self.request.headers.get("x-forwarded-proto", "")
+        return forwarded.split(",")[0].strip() == "https" or self.request.url.scheme == "https"
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +54,8 @@ def _money(value: float) -> str:
     return f"{value:,.2f}"
 
 
-def _require_user(session: rio.Session):
-    user = current_user(session)
+def _require_user(ctx: Ctx):
+    user = current_user(ctx.request)
     if user is None or user.id is None:
         raise ValueError("Please sign in first.")
     return user
@@ -108,7 +135,7 @@ def _parse_date(raw: str) -> Optional[date]:
     return container.excel_service._parse_date(raw)
 
 
-def _handle_bootstrap(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_bootstrap(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
     from stock_cycle_tracker.ui.session_auth import (
         session_token,
@@ -117,7 +144,7 @@ def _handle_bootstrap(session: rio.Session, payload: dict[str, Any]) -> dict[str
     )
 
     container = ServiceContainer.get()
-    active_token = session_token(session)
+    active_token = session_token(ctx.request)
     user = user_for_token(active_token) if active_token else None
 
     # Restore persistent login from browser localStorage token if Rio cookie was cleared/cold-started
@@ -126,7 +153,7 @@ def _handle_bootstrap(session: rio.Session, payload: dict[str, Any]) -> dict[str
         if saved_token:
             restored = user_for_token(saved_token)
             if restored is not None:
-                store_session_token(session, saved_token)
+                store_session_token(ctx.response, saved_token, ctx.secure)
                 active_token = saved_token
                 user = restored
 
@@ -165,7 +192,7 @@ def _handle_bootstrap(session: rio.Session, payload: dict[str, Any]) -> dict[str
     return result
 
 
-def _handle_signin(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_signin(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.session_auth import create_session, store_session_token
 
     container = ServiceContainer.get()
@@ -190,11 +217,11 @@ def _handle_signin(session: rio.Session, payload: dict[str, Any]) -> dict[str, A
         return {"requiresOtp": True, "email": user.email}
 
     token = create_session(user)
-    store_session_token(session, token)
+    store_session_token(ctx.response, token, ctx.secure)
     return {"user": _user_to_dict(user), "sessionToken": token}
 
 
-def _handle_verify_login_otp(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_verify_login_otp(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.session_auth import create_session, store_session_token
 
     email = str(payload.get("email", "")).strip()
@@ -205,11 +232,11 @@ def _handle_verify_login_otp(session: rio.Session, payload: dict[str, Any]) -> d
         raise ValueError(error or "Invalid verification code.")
 
     token = create_session(user)
-    store_session_token(session, token)
+    store_session_token(ctx.response, token, ctx.secure)
     return {"user": _user_to_dict(user), "sessionToken": token}
 
 
-def _handle_signup(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_signup(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.session_auth import create_session, store_session_token
 
     container = ServiceContainer.get()
@@ -226,11 +253,11 @@ def _handle_signup(session: rio.Session, payload: dict[str, Any]) -> dict[str, A
         raise ValueError("The account could not be created.")
 
     token = create_session(user)
-    store_session_token(session, token)
+    store_session_token(ctx.response, token, ctx.secure)
     return {"user": _user_to_dict(user), "sessionToken": token}
 
 
-def _handle_demo_login(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_demo_login(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
     from stock_cycle_tracker.ui.session_auth import create_session, store_session_token
 
@@ -243,23 +270,23 @@ def _handle_demo_login(session: rio.Session, payload: dict[str, Any]) -> dict[st
         raise ValueError("The demo account could not be created.")
 
     token = create_session(user)
-    store_session_token(session, token)
+    store_session_token(ctx.response, token, ctx.secure)
     return {"user": _user_to_dict(user), "sessionToken": token}
 
 
-def _handle_signout(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_signout(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.session_auth import (
         clear_session_token,
         destroy_session,
         session_token,
     )
 
-    destroy_session(session_token(session))
-    clear_session_token(session)
+    destroy_session(session_token(ctx.request))
+    clear_session_token(ctx.response)
     return {"ok": True}
 
 
-def _handle_request_password_reset(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_request_password_reset(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     email = str(payload.get("email", "")).strip()
     container = ServiceContainer.get()
     ok, error = container.auth_service.request_password_reset_otp(email)
@@ -268,7 +295,7 @@ def _handle_request_password_reset(session: rio.Session, payload: dict[str, Any]
     return {"ok": True, "email": email.lower()}
 
 
-def _handle_reset_password(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_reset_password(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.ui.session_auth import create_session, store_session_token
 
     email = str(payload.get("email", "")).strip()
@@ -281,19 +308,19 @@ def _handle_reset_password(session: rio.Session, payload: dict[str, Any]) -> dic
         raise ValueError(error or "Could not reset password.")
 
     token = create_session(user)
-    store_session_token(session, token)
+    store_session_token(ctx.response, token, ctx.secure)
     return {"user": _user_to_dict(user), "sessionToken": token}
 
 
-def _handle_watchlists(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_watchlists(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     watchlists = container.repository.list_watchlists(user_id=user.id)
     return {"watchlists": [_watchlist_to_dict(w) for w in watchlists]}
 
 
-def _handle_create_watchlist(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_create_watchlist(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     name = str(payload.get("name", "")).strip()
     container = ServiceContainer.get()
     wl = container.repository.create_watchlist(name=name, user_id=user.id)
@@ -304,8 +331,8 @@ def _handle_create_watchlist(session: rio.Session, payload: dict[str, Any]) -> d
     }
 
 
-def _handle_rename_watchlist(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_rename_watchlist(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     wl_id = int(payload["id"])
     name = str(payload.get("name", "")).strip()
     container = ServiceContainer.get()
@@ -314,8 +341,8 @@ def _handle_rename_watchlist(session: rio.Session, payload: dict[str, Any]) -> d
     return {"watchlists": [_watchlist_to_dict(w) for w in watchlists]}
 
 
-def _handle_delete_watchlist(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_delete_watchlist(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     wl_id = int(payload["id"])
     container = ServiceContainer.get()
     container.repository.delete_watchlist(wl_id, user_id=user.id)
@@ -323,8 +350,8 @@ def _handle_delete_watchlist(session: rio.Session, payload: dict[str, Any]) -> d
     return {"watchlists": [_watchlist_to_dict(w) for w in watchlists]}
 
 
-def _handle_dashboard(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_dashboard(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     force = bool(payload.get("refresh", False))
     watchlist_id = _optional_int(payload.get("watchlistId"))
@@ -340,8 +367,8 @@ def _handle_dashboard(session: rio.Session, payload: dict[str, Any]) -> dict[str
     }
 
 
-def _handle_cycles(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_cycles(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     watchlist_id = _optional_int(payload.get("watchlistId"))
     rows = container.repository.list_all_cycles(user_id=user.id, watchlist_id=watchlist_id)
@@ -376,8 +403,8 @@ def _handle_cycles(session: rio.Session, payload: dict[str, Any]) -> dict[str, A
     }
 
 
-def _handle_add_cycle(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_add_cycle(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     symbol = str(payload.get("symbol", "")).strip()
     raw_date = str(payload.get("referenceDate", "")).strip()
     watchlist_id = _optional_int(payload.get("watchlistId"))
@@ -408,8 +435,8 @@ def _handle_add_cycle(session: rio.Session, payload: dict[str, Any]) -> dict[str
     }
 
 
-def _handle_update_cycle(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_update_cycle(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     cycle_id = int(payload["id"])
     raw_date = str(payload.get("referenceDate", "")).strip()
     if not raw_date:
@@ -436,7 +463,7 @@ def _handle_update_cycle(session: rio.Session, payload: dict[str, Any]) -> dict[
     }
 
 
-def _handle_resolve_date(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_resolve_date(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.domain.calendar import TradingCalendar
 
     raw = str(payload.get("referenceDate", "")).strip()
@@ -460,15 +487,15 @@ def _handle_resolve_date(session: rio.Session, payload: dict[str, Any]) -> dict[
     }
 
 
-def _handle_delete_cycle(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_delete_cycle(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     container.cycle_service.delete_cycle(int(payload["id"]), user_id=user.id)
     return {"ok": True}
 
 
-def _handle_delete_stock(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_delete_stock(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     watchlist_id = _optional_int(payload.get("watchlistId"))
     container = ServiceContainer.get()
     container.cycle_service.delete_stock(
@@ -479,8 +506,8 @@ def _handle_delete_stock(session: rio.Session, payload: dict[str, Any]) -> dict[
     return {"ok": True}
 
 
-def _handle_bulk_delete_cycles(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_bulk_delete_cycles(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     raw_ids = payload.get("ids") or []
     if not isinstance(raw_ids, list) or not raw_ids:
         raise ValueError("No rows selected.")
@@ -490,16 +517,16 @@ def _handle_bulk_delete_cycles(session: rio.Session, payload: dict[str, Any]) ->
     return {"deleted": deleted}
 
 
-def _handle_clear_watchlist(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_clear_watchlist(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     watchlist_id = _optional_int(payload.get("watchlistId"))
     container = ServiceContainer.get()
     deleted = container.cycle_service.clear_watchlist(watchlist_id, user_id=user.id)
     return {"deleted": deleted}
 
 
-def _handle_chart(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_chart(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     symbol = str(payload.get("symbol", "")).strip().upper()
     timeframe = str(payload.get("timeframe", "1Yr"))
     watchlist_id = _optional_int(payload.get("watchlistId"))
@@ -556,8 +583,8 @@ def _handle_chart(session: rio.Session, payload: dict[str, Any]) -> dict[str, An
     }
 
 
-def _handle_alerts(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_alerts(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     alerts = container.alert_service.list_alerts(user_id=user.id)
     analyses = container.cycle_service.get_dashboard_analyses(user_id=user.id)
@@ -589,10 +616,10 @@ def _handle_alerts(session: rio.Session, payload: dict[str, Any]) -> dict[str, A
     }
 
 
-def _handle_add_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_add_alert(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     from stock_cycle_tracker.services.alert_service import AlertConditionType
 
-    user = _require_user(session)
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     container.alert_service.add_alert(
         stock_symbol=str(payload.get("symbol", "")).strip().upper(),
@@ -605,8 +632,8 @@ def _handle_add_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str
     return {"ok": True}
 
 
-def _handle_toggle_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_toggle_alert(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     container.alert_service.toggle_alert(
         int(payload["id"]),
@@ -616,15 +643,15 @@ def _handle_toggle_alert(session: rio.Session, payload: dict[str, Any]) -> dict[
     return {"ok": True}
 
 
-def _handle_delete_alert(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_delete_alert(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     container = ServiceContainer.get()
     container.alert_service.delete_alert(int(payload["id"]), user_id=user.id)
     return {"ok": True}
 
 
-def _handle_export_excel(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_export_excel(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     watchlist_id = _optional_int(payload.get("watchlistId"))
     container = ServiceContainer.get()
     analyses = container.cycle_service.get_dashboard_analyses(
@@ -642,8 +669,8 @@ def _handle_export_excel(session: rio.Session, payload: dict[str, Any]) -> dict[
     }
 
 
-def _handle_import_excel(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    _require_user(session)
+def _handle_import_excel(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    _require_user(ctx)
     raw = payload.get("base64")
     if not raw:
         raise ValueError("No file was received.")
@@ -671,8 +698,8 @@ def _handle_import_excel(session: rio.Session, payload: dict[str, Any]) -> dict[
     }
 
 
-def _handle_confirm_import(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
-    user = _require_user(session)
+def _handle_confirm_import(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
+    user = _require_user(ctx)
     watchlist_id = _optional_int(payload.get("watchlistId"))
     raw = payload.get("base64")
     if not raw:
@@ -696,7 +723,7 @@ def _handle_confirm_import(session: rio.Session, payload: dict[str, Any]) -> dic
     return {"imported": imported}
 
 
-def _handle_search_stocks(session: rio.Session, payload: dict[str, Any]) -> dict[str, Any]:
+def _handle_search_stocks(ctx: Ctx, payload: dict[str, Any]) -> dict[str, Any]:
     query = str(payload.get("query", "")).strip()
     if not query:
         return {"results": []}
@@ -745,7 +772,7 @@ _HANDLERS: dict[str, Callable[[rio.Session, dict[str, Any]], dict[str, Any]]] = 
 }
 
 
-def dispatch(session: rio.Session, message: object) -> dict[str, Any]:
+def dispatch(ctx: Ctx, message: object) -> dict[str, Any]:
     if not isinstance(message, dict):
         return {"ok": False, "error": "Malformed request."}
 
@@ -757,7 +784,7 @@ def dispatch(session: rio.Session, message: object) -> dict[str, Any]:
         return {"id": request_id, "ok": False, "error": f"Unknown action {action!r}."}
 
     try:
-        data = _HANDLERS[action](session, payload if isinstance(payload, dict) else {})
+        data = _HANDLERS[action](ctx, payload if isinstance(payload, dict) else {})
         return {"id": request_id, "ok": True, "data": data}
     except ValueError as error:
         return {"id": request_id, "ok": False, "error": str(error)}

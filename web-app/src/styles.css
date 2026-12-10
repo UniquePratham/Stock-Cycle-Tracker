@@ -1466,8 +1466,10 @@ html[data-theme="light"] .days-pill[data-fresh="true"] {
 
 /* ── v3 Upgrades: Full-Page Scroll Sticky Top Header & Bulk Select/Delete ── */
 
+/* Horizontal only. Declaring `padding: 0 28px` here zeroed the vertical
+   padding set above and left the page flush against the top of the frame. */
 .main {
-  padding: 0 28px;
+  padding-inline: 28px;
 }
 
 .dash-scroll {

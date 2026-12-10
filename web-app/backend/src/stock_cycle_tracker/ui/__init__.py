@@ -1,5 +1,5 @@
-"""UI package for Stock Cycle Tracker."""
+"""The UI package: the server, the handler table and the session layer."""
 
-from stock_cycle_tracker.ui.app import build_app
+from stock_cycle_tracker.ui.server import build_app
 
 __all__ = ["build_app"]

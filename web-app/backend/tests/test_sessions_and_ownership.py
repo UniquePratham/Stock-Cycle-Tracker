@@ -120,26 +120,30 @@ def test_deleted_user_loses_access(repo, auth):
 
 
 def test_session_cookie_is_httponly():
-    """The token must live in an httponly cookie, not a script-readable one.
+    """The token must live in an httponly cookie, not a script-readable one."""
+    from starlette.responses import Response
 
-    Rio decides that from the `rio.HttpOnly` annotation, so this pins the
-    annotation rather than the runtime behaviour.
+    response = Response()
+    session_auth.store_session_token(response, "abc123", secure=True)
+    header = response.headers["set-cookie"]
+    assert "httponly" in header.lower()
+    assert "samesite=lax" in header.lower()
+    assert "secure" in header.lower()
+
+
+def test_session_cookie_is_not_secure_over_plain_http():
+    """A Secure cookie set over http:// is dropped by the browser.
+
+    The login would appear to succeed and the next request would be anonymous,
+    so the flag has to follow the scheme.
     """
-    import typing
+    from starlette.responses import Response
 
-    hints = typing.get_type_hints(
-        session_auth.SessionCookie, include_extras=True
-    )
-    assert "rio.HttpOnly" in str(hints["session_token"])
-
-
-def test_session_cookie_round_trips_through_the_settings_object():
-    """`store_session_token` writes the value Rio will serialise to the cookie."""
-    settings = session_auth.SessionCookie()
-    assert settings.session_token is None
-
-    settings.session_token = "abc123"
-    assert settings.session_token == "abc123"
+    response = Response()
+    session_auth.store_session_token(response, "abc123", secure=False)
+    header = response.headers["set-cookie"].lower()
+    assert "httponly" in header
+    assert "secure" not in header
 
 
 # ---------------------------------------------------------------------------
@@ -192,14 +196,14 @@ def test_list_all_cycles_only_returns_own_rows(repo, auth):
 
 
 def test_demo_login_is_off_by_default():
-    from stock_cycle_tracker.ui.app import demo_login_enabled
+    from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
 
     with mock.patch.dict(os.environ, {}, clear=True):
         assert demo_login_enabled() is False
 
 
 def test_demo_login_enabled_only_with_exact_flag():
-    from stock_cycle_tracker.ui.app import demo_login_enabled
+    from stock_cycle_tracker.ui.demo_flag import demo_login_enabled
 
     for value, expected in [("1", True), ("0", False), ("true", False), ("", False)]:
         with mock.patch.dict(os.environ, {"ENABLE_DEMO_LOGIN": value}):

@@ -41,17 +41,11 @@ export function Dashboard({
   };
 
   useEffect(() => {
-    void load();
-    // A reply can be missed if the poll loop exits between two requests. One
-    // retry after a short delay is cheaper than a screen that never leaves
-    // "Loading…", and it is idempotent: the handler only reads.
-    const retry = window.setTimeout(() => {
-      setAnalyses((current) => {
-        if (current === null) void load();
-        return current;
-      });
-    }, 2500);
-    return () => window.clearTimeout(retry);
+    // The dashboard mounts in the same tick as the signup response that sets
+    // the session cookie. Starting the request immediately can race the cookie
+    // being committed, so the first call waits one frame.
+    const start = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(start);
   }, []);
 
   const filtered = useMemo(() => {

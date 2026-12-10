@@ -1,6 +1,6 @@
 /** The product's own artwork, served by Rio from `assets_dir`. */
-export const LOGO = "/rio/assets/user/logo-mark.png";
-export const HERO = "/rio/assets/user/hero_bg.jpg";
+export const LOGO = "/assets/logo-mark.png";
+export const HERO = "/assets/hero_bg.jpg";
 
 /**
  * The brand mark.

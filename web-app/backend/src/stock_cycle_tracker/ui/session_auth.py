@@ -1,15 +1,11 @@
 """Session-backed authentication.
 
-The signed-in user is identified by an **httponly** cookie, which the page's own
-JavaScript cannot read. The cookie holds an opaque session token; the server
-keeps only a SHA-256 hash of that token, so a leaked database row cannot be
-replayed as a login.
+The signed-in user is identified by an **httponly** cookie. The cookie holds an
+opaque session token; the server keeps only a SHA-256 hash of that token, so a
+leaked database row cannot be replayed as a login.
 
-The cookie is stored through Rio's `UserSettings` mechanism with the
-`rio.HttpOnly` annotation. That is the supported way to write an httponly cookie
-and it works across Rio versions — the older `url_for_cookies` helper was
-removed in 0.12.5, which silently broke the login on any deployment that
-resolved a newer Rio than the one used locally.
+This module has no UI framework in it. The cookie is read from and written to a
+FastAPI `Request`/`Response`, which is the only place a cookie exists.
 """
 
 from __future__ import annotations
@@ -18,24 +14,13 @@ import hashlib
 import secrets
 from typing import Optional
 
-import rio
+from fastapi import Request, Response
 
 from stock_cycle_tracker.domain.user import User
 from stock_cycle_tracker.ui.state import ServiceContainer
 
-# How long a session stays valid.
 SESSION_TTL_DAYS = 365
-
-
-class SessionCookie(rio.UserSettings):
-    """The httponly cookie that carries the opaque session token.
-
-    Rio serialises this to a cookie the page's JavaScript cannot read, and
-    restores it on the next connection, which is what makes the login survive a
-    reload and a new tab.
-    """
-
-    session_token: rio.HttpOnly[str | None] = None
+COOKIE_NAME = "sct_session"
 
 
 def _hash_token(token: str) -> str:
@@ -63,12 +48,10 @@ def user_for_token(token: Optional[str]) -> Optional[User]:
     """Resolves a raw session token to its user, or None if invalid/expired."""
     if not token:
         return None
-
     container = ServiceContainer.get()
     user_id = container.repository.get_session_user_id(_hash_token(token))
     if user_id is None:
         return None
-
     return container.auth_service.get_user_by_id(user_id)
 
 
@@ -80,36 +63,40 @@ def destroy_session(token: Optional[str]) -> None:
     container.repository.delete_session(_hash_token(token))
 
 
-def session_token(session: rio.Session) -> Optional[str]:
+def session_token(request: Request) -> Optional[str]:
     """Reads the session token out of the httponly cookie."""
-    try:
-        return session[SessionCookie].session_token
-    except KeyError:
-        return None
+    return request.cookies.get(COOKIE_NAME)
 
 
-def current_user(session: rio.Session) -> Optional[User]:
-    """Returns the signed-in user for this Rio session, or None.
+def current_user(request: Request) -> Optional[User]:
+    """Returns the signed-in user for this request, or None.
 
     The token is resolved against the database on every call, so a deleted
     account loses access immediately.
     """
-    return user_for_token(session_token(session))
+    return user_for_token(session_token(request))
 
 
-def store_session_token(session: rio.Session, token: str) -> None:
-    """Writes the token into the httponly cookie.
+def store_session_token(response: Response, token: str, secure: bool = True) -> None:
+    """Writes the session cookie.
 
-    `session.attach` is what tells Rio the settings changed; without it the
-    value stays in memory and never reaches the browser.
+    `httponly` keeps it out of reach of the page's JavaScript, and
+    `samesite=lax` lets it survive a top-level navigation back from Google.
+
+    `secure` must be false on plain HTTP: a browser silently drops a Secure
+    cookie set over `http://`, so the login appears to succeed and the next
+    request is anonymous. The caller passes whether the request was HTTPS.
     """
-    settings = session[SessionCookie]
-    settings.session_token = token
-    session.attach(settings)
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=secure,
+        max_age=SESSION_TTL_DAYS * 24 * 60 * 60,
+        path="/",
+    )
 
 
-def clear_session_token(session: rio.Session) -> None:
-    """Removes the token from the cookie."""
-    settings = session[SessionCookie]
-    settings.session_token = None
-    session.attach(settings)
+def clear_session_token(response: Response) -> None:
+    response.delete_cookie(COOKIE_NAME, path="/")
