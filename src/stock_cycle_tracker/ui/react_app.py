@@ -31,7 +31,7 @@ from stock_cycle_tracker.ui.bridge import dispatch
 logger = logging.getLogger(__name__)
 
 ASSETS = Path(__file__).parent / "assets"
-# The built bundle. `web/dist/index.html` is produced by `npm run build` and is
+# The built bundle. `web-app/dist/index.html` is produced by `npm run build` and is
 # a single self-contained file, so Rio only has to serve one asset.
 BUNDLE = ASSETS / "app.html"
 

@@ -31,9 +31,9 @@ const CHANNEL =
 const OUTBOX = `/rio/assets/user/outbox-${CHANNEL}.json`;
 
 const inbox = new Map<string, Reply>();
+/** Ids sent but not yet answered. The loop runs while this is non-empty. */
+const pending = new Set<string>();
 let nextId = 1;
-let outstanding = 0;
-let pumping = false;
 
 function send(payload: unknown): boolean {
   if (typeof window.rioSendMessage !== "function") return false;
@@ -56,7 +56,8 @@ async function drain(): Promise<string[]> {
     }
     return taken;
   } catch {
-    // A missing outbox is normal before the first request.
+    // A missing outbox is normal before the first request, and a transient
+    // fetch failure must not stop the loop: the next pass retries.
     return [];
   }
 }
@@ -70,8 +71,15 @@ async function drain(): Promise<string[]> {
  */
 function acknowledge(ids: string[]): void {
   if (ids.length === 0) return;
-  if (typeof window.rioSendMessage === "function") {
-    window.rioSendMessage({ id: `ack-${nextId++}`, action: "ack", payload: { ids } });
+  try {
+    if (typeof window.rioSendMessage === "function") {
+      window.rioSendMessage({ id: `ack-${nextId++}`, action: "ack", payload: { ids } });
+    }
+  } catch {
+    // An ack is housekeeping. If the transport is momentarily unavailable the
+    // reply stays in the outbox and is re-read on the next pass, which is
+    // harmless. Letting this throw would kill the poller and strand every
+    // later request.
   }
 }
 
@@ -81,36 +89,53 @@ function acknowledge(ids: string[]): void {
 /**
  * Poll while any request is outstanding.
  *
- * The loop must keep running for a moment after the last reply lands: the
- * server writes the outbox asynchronously, so a request sent just before the
- * loop exits would never be read. It idles for a short grace period instead of
- * stopping the instant `outstanding` reaches zero.
+ * The loop runs for as long as a request is unanswered, not for a fixed grace
+ * period. A fixed window was the bug: the server writes the outbox after the
+ * handler returns, and a slow handler (a first dashboard load against a cold
+ * database) outlived the window, so the reply landed after the loop had already
+ * stopped and the screen sat on "Loading…" forever.
  *
- * `pumping` is a guard against two loops, not a latch: it is cleared in
- * `finally`, and a new request restarts the loop if it has stopped.
+/**
+ * The poller.
+ *
+ * One loop, started once, that never stops. An earlier version started and
+ * stopped a loop around each request, and a request that arrived while the loop
+ * was exiting could be stranded: the loop had already passed its last check, so
+ * the reply was written and never read, and the screen sat on "Loading…".
+ *
+ * A loop that never stops cannot strand anything. It idles at a slow tick when
+ * nothing is pending and speeds up while a request is in flight, so the cost is
+ * one small fetch every 400ms on an idle page.
  */
-async function pump() {
-  if (pumping) return;
-  pumping = true;
-  let idleTicks = 0;
-  try {
+/**
+ * The poller is keyed on `window`, not on a module variable.
+ *
+ * Rio rebuilds the Webview when its content changes, which re-evaluates this
+ * module. A module-level `started` flag resets with it, so a second poller
+ * starts while the first is dead, and the new one's `pending` set is empty —
+ * every later request is sent and never read. A flag on `window` survives the
+ * re-evaluation, so exactly one poller ever runs.
+ */
+const POLLER_KEY = "__rioPollerStarted";
+
+function startPoller() {
+  const w = window as unknown as Record<string, unknown>;
+  if (w[POLLER_KEY]) return;
+  w[POLLER_KEY] = true;
+  void (async () => {
     while (true) {
-      if (outstanding === 0) {
-        idleTicks += 1;
-        // ~600ms of grace, then stop.
-        if (idleTicks > 10) break;
-      } else {
-        idleTicks = 0;
+      try {
+        const busy = pending.size > 0;
+        const taken = await drain();
+        if (taken.length > 0) acknowledge(taken);
+        await new Promise((resolve) => window.setTimeout(resolve, busy ? 60 : 400));
+      } catch {
+        // Nothing in the loop may end it. A single failed pass is retried on
+        // the next tick; a loop that dies leaves every later request stranded.
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
       }
-      const taken = await drain();
-      // Clear only what was taken, so a reply written between the fetch and
-      // this acknowledgement is not lost.
-      acknowledge(taken);
-      await new Promise((resolve) => window.setTimeout(resolve, 60));
     }
-  } finally {
-    pumping = false;
-  }
+  })();
 }
 
 /**
@@ -126,11 +151,11 @@ export function call<T>(action: string, payload: Record<string, unknown> = {}): 
     }
 
     const id = String(nextId++);
-    outstanding += 1;
+    pending.add(id);
 
     const timer = window.setTimeout(() => {
       window.clearInterval(check);
-      outstanding -= 1;
+      pending.delete(id);
       inbox.delete(id);
       reject({ message: "The server did not answer in time." });
     }, 20_000);
@@ -141,12 +166,12 @@ export function call<T>(action: string, payload: Record<string, unknown> = {}): 
       window.clearInterval(check);
       window.clearTimeout(timer);
       inbox.delete(id);
-      outstanding -= 1;
+      pending.delete(id);
       if (reply.ok) resolve(reply.data as T);
       else reject({ message: reply.error || "The request failed." });
     }, 40);
 
     send({ id, action, payload });
-    void pump();
+    startPoller();
   });
 }

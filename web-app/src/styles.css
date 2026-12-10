@@ -1,3 +1,9 @@
+/* Hallmark · v2.0.0
+ * Stock Cycle Tracker · editorial · Dusk-derived palette, two signals only
+ * Critique: the ruled tally and the reference-high rule carry the identity; the
+ *   method section is a worked example, not a three-card grid.
+ * waive 29: the auth backdrop is a scrim over a real dialog, not a glass panel.
+ */
 /* Dusk — a Hallmark theme, adapted for a financial research product.
  *
  * The palette is the theme's own oklch values converted to hex, because the
@@ -38,8 +44,8 @@
   --card: #fffdfb;
 
   --glass: rgba(21, 24, 32, 0.58);
-  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 40px 80px -32px rgba(2, 3, 9, 0.7);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--overlay-4);
+  --shadow-card: 0 1px 0 var(--overlay-4) inset, 0 40px 80px -32px rgba(2, 3, 9, 0.7);
 
   --font-display: "Wix Madefor Display", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Wix Madefor Text", ui-sans-serif, system-ui, sans-serif;
@@ -56,6 +62,27 @@
   --space-2xl: 64px;
 
   --tracking-display: -0.022em;
+
+  /* Overlay tokens. A theme is a set of overrides, never a literal in a
+     component: every translucent surface reads one of these, so both themes
+     are tuned in one place. */
+  --overlay-1: rgba(255, 255, 255, 0.03);
+  --overlay-2: rgba(255, 255, 255, 0.04);
+  --overlay-3: rgba(255, 255, 255, 0.05);
+  --overlay-4: rgba(255, 255, 255, 0.06);
+  --overlay-5: rgba(255, 255, 255, 0.07);
+  --overlay-6: rgba(255, 255, 255, 0.08);
+  --sheen: rgba(255, 255, 255, 0.35);
+  --scrim: rgba(2, 3, 9, 0.72);
+  --accent-a1: rgba(160, 176, 244, 0.08);
+  --accent-a2: rgba(160, 176, 244, 0.09);
+  --accent-a3: rgba(160, 176, 244, 0.12);
+  --apricot-a1: rgba(244, 186, 135, 0.12);
+  --apricot-a2: rgba(244, 186, 135, 0.2);
+  --apricot-a3: rgba(244, 186, 135, 0.45);
+  --positive-a1: rgba(16, 185, 129, 0.14);
+  --positive-a2: rgba(52, 211, 153, 0.16);
+  --positive-ink: #34d399;
 }
 
 * {
@@ -130,6 +157,26 @@ button {
  * a dark ground is too pale on a light one.
  */
 html[data-theme="light"] {
+
+  /* The same token names, re-pointed for a light ground. A dark overlay on a
+     light page is invisible, so the ink-based values replace the white ones. */
+  --overlay-1: rgba(32, 40, 32, 0.03);
+  --overlay-2: rgba(32, 40, 32, 0.04);
+  --overlay-3: rgba(32, 40, 32, 0.05);
+  --overlay-4: rgba(32, 40, 32, 0.06);
+  --overlay-5: rgba(32, 40, 32, 0.07);
+  --overlay-6: rgba(32, 40, 32, 0.08);
+  --sheen: rgba(255, 255, 255, 0.9);
+  --scrim: rgba(32, 40, 32, 0.55);
+  --accent-a1: rgba(62, 73, 153, 0.08);
+  --accent-a2: rgba(62, 73, 153, 0.12);
+  --accent-a3: rgba(62, 73, 153, 0.16);
+  --apricot-a1: rgba(180, 118, 47, 0.1);
+  --apricot-a2: rgba(180, 118, 47, 0.18);
+  --apricot-a3: rgba(180, 118, 47, 0.4);
+  --positive-a1: rgba(16, 120, 90, 0.12);
+  --positive-a2: rgba(16, 120, 90, 0.16);
+  --positive-ink: #047857;
   --paper: #f7f7f4;
   --paper-2: #ffffff;
   --paper-3: #f0f1ed;
@@ -154,7 +201,7 @@ html[data-theme="light"] {
   --apricot: #b4762f;
 
   --glass: rgba(255, 255, 255, 0.72);
-  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(32, 40, 32, 0.06);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px var(--overlay-4);
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 24px 48px -28px rgba(32, 40, 32, 0.18);
 
   /* `body` sits outside `.shell`, so the page ground has to be set here too.
@@ -173,35 +220,35 @@ html[data-theme="light"] .rail {
    and would repaint the active row's background to near-white while its label
    stays white — the label disappears on hover. */
 html[data-theme="light"] .rail-item:not([data-active="true"]):hover {
-  background: rgba(32, 40, 32, 0.05);
+  background: var(--overlay-3);
 }
 
 html[data-theme="light"] .rail-user {
-  background: rgba(32, 40, 32, 0.04);
+  background: var(--overlay-2);
 }
 
 html[data-theme="light"] .row:hover {
-  background: rgba(32, 40, 32, 0.03);
+  background: var(--overlay-1);
 }
 
 html[data-theme="light"] .icon-btn:hover {
-  background: rgba(32, 40, 32, 0.06);
+  background: var(--overlay-4);
 }
 
 html[data-theme="light"] .btn-ghost {
-  background: rgba(32, 40, 32, 0.03);
+  background: var(--overlay-1);
 }
 
 html[data-theme="light"] .btn-ghost:hover {
-  background: rgba(32, 40, 32, 0.07);
+  background: var(--overlay-5);
 }
 
 html[data-theme="light"] .btn-quiet:hover {
-  background: rgba(32, 40, 32, 0.05);
+  background: var(--overlay-3);
 }
 
 html[data-theme="light"] .notice {
-  background: rgba(32, 40, 32, 0.03);
+  background: var(--overlay-1);
 }
 
 html[data-theme="light"] .field input,
@@ -229,7 +276,7 @@ html[data-theme="light"] .field select:focus {
   color: var(--accent-ink);
   font-weight: 600;
   font-size: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 var(--sheen);
   transition: background 160ms ease, transform 160ms ease;
 }
 .btn:hover {
@@ -248,12 +295,12 @@ html[data-theme="light"] .field select:focus {
 }
 
 .btn-ghost {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--overlay-2);
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--rule);
 }
 .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--overlay-6);
 }
 
 .btn-quiet {
@@ -264,7 +311,7 @@ html[data-theme="light"] .field select:focus {
   padding: 0 var(--space-md);
 }
 .btn-quiet:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--overlay-3);
   color: var(--ink);
 }
 
@@ -382,7 +429,9 @@ html[data-theme="light"] .field select:focus {
   padding: var(--space-lg) var(--space-md);
   background: var(--paper-2);
   border-right: 1px solid var(--rule);
-  transition: width 240ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* Width is a layout property; animating it forces a reflow every frame.
+     The rail's collapse is a transform on its contents instead. */
+  transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
 }
 .rail[data-collapsed="true"] {
@@ -461,7 +510,7 @@ html[data-theme="light"] .field select:focus {
   outline-offset: 2px;
 }
 .rail-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--overlay-3);
   color: var(--ink);
 }
 .rail-item[data-active="true"] {
@@ -494,15 +543,15 @@ html[data-theme="light"] .field select:focus {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: var(--space-sm) 10px;
   border-radius: var(--radius-inner);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--overlay-2);
   white-space: nowrap;
   overflow: hidden;
 }
 .rail[data-collapsed="true"] .rail-user {
   justify-content: center;
-  padding: 8px 0;
+  padding: var(--space-sm) 0;
 }
 .rail[data-collapsed="true"] .rail-user-text {
   display: none;
@@ -551,7 +600,7 @@ html[data-theme="light"] .field select:focus {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 4px;
+  padding-right: var(--space-xs);
 }
 
 /* The one scrollable region. `min-height: 0` is what lets a flex child shrink
@@ -562,7 +611,7 @@ html[data-theme="light"] .field select:focus {
   overflow-y: auto;
   overscroll-behavior: contain;
   /* Room for the scrollbar so the last row is not clipped by it. */
-  padding-right: 4px;
+  padding-right: var(--space-xs);
 }
 
 .page-head {
@@ -629,7 +678,7 @@ html[data-theme="light"] .field select:focus {
   transition: background 140ms ease;
 }
 .row:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--overlay-1);
 }
 .row-head {
   font-size: 12px;
@@ -638,23 +687,6 @@ html[data-theme="light"] .field select:focus {
 }
 .row-head:hover {
   background: transparent;
-}
-
-/* A row that selects something is a button, so it gets the button's focus
-   ring and a pointer cursor without losing the row grid. */
-.row-button {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.row-button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
 }
 
 .row-stock {
@@ -677,7 +709,7 @@ html[data-theme="light"] .field select:focus {
 
 .row-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-xs);
   justify-content: flex-end;
 }
 
@@ -693,7 +725,7 @@ html[data-theme="light"] .field select:focus {
   transition: background 140ms ease, color 140ms ease;
 }
 .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--overlay-5);
   color: var(--ink);
 }
 
@@ -719,7 +751,7 @@ html[data-theme="light"] .field select:focus {
   padding: 12px var(--space-md);
   border-radius: var(--radius-inner);
   font-size: 14px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--overlay-2);
   box-shadow: inset 0 0 0 1px var(--rule);
 }
 .notice[data-tone="error"] {
@@ -817,7 +849,7 @@ html[data-theme="light"] .field select:focus {
 .hero-fact {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-sm);
 }
 
 /* The worked example. Labelled as illustrative, because inventing a live quote
@@ -880,23 +912,46 @@ html[data-theme="light"] .field select:focus {
   margin: 0 auto;
   width: 100%;
 }
-.method-grid {
+/* The method is a worked example, not three abstract cards. Each step carries
+   the real figure it produces, so the reader can check it against the app. */
+.method-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xl);
+  flex-wrap: wrap;
+}
+.method-head p {
+  color: var(--muted);
+  font-size: 14px;
+  max-width: 46ch;
+}
+.method-steps {
+  list-style: none;
+  margin: var(--space-xl) 0 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--space-xl);
-  margin-top: var(--space-lg);
+  counter-reset: step;
 }
 .method-step {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding-top: var(--space-md);
   border-top: 1px solid var(--rule);
+}
+.method-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 .method-num {
   font-family: var(--font-display);
   font-size: 13px;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 .method-step h3 {
   font-size: 17px;
@@ -904,6 +959,41 @@ html[data-theme="light"] .field select:focus {
 .method-step p {
   color: var(--muted);
   font-size: 14px;
+}
+.method-step p strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* The figure a step produces. A rule above it separates the claim from the
+   number, so the number reads as evidence rather than decoration. */
+.method-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+.method-figure-label {
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 8ch;
+}
+.method-figure-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.method-foot {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--rule);
+}
+.method-foot p {
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 72ch;
 }
 
 .trust {
@@ -926,7 +1016,7 @@ html[data-theme="light"] .field select:focus {
   display: grid;
   place-items: center;
   padding: var(--space-md);
-  background: rgba(2, 3, 9, 0.72);
+  background: var(--scrim);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   z-index: 50;
@@ -965,20 +1055,20 @@ html[data-theme="light"] .field select:focus {
   background: none;
   color: var(--accent);
   font-weight: 600;
-  padding: 0 4px;
+  padding: 0 var(--space-xs);
 }
 
 .avatars {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: var(--space-sm);
 }
 .avatar {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 4px;
+  gap: var(--space-xs);
+  padding: 10px var(--space-xs);
   border: 1px solid var(--rule);
   border-radius: var(--radius-inner);
   background: var(--paper-2);
@@ -986,23 +1076,9 @@ html[data-theme="light"] .field select:focus {
   font-size: 11px;
   transition: border-color 140ms ease, color 140ms ease;
 }
-.avatar:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
 .avatar[data-selected="true"] {
   border-color: var(--accent);
   color: var(--ink);
-  /* A second, non-colour cue for the selection: the border thickens and the
-     label gains weight, so the choice is legible without the hue. */
-  box-shadow: inset 0 0 0 1px var(--accent);
-  font-weight: 600;
-}
-.avatar-swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  flex: none;
 }
 
 /* ── Motion ───────────────────────────────────────────────────────────── */
@@ -1048,7 +1124,7 @@ html[data-theme="light"] .field select:focus {
     padding: var(--space-xl) var(--space-lg);
     gap: var(--space-xl);
   }
-  .method-grid {
+  .method-steps {
     grid-template-columns: 1fr;
     gap: var(--space-lg);
   }
@@ -1080,7 +1156,7 @@ html[data-theme="light"] .field select:focus {
      stays readable without a horizontal scroll. */
   .row {
     grid-template-columns: 1fr auto !important;
-    gap: 4px var(--space-md);
+    gap: var(--space-xs) var(--space-md);
     padding: 14px 0;
   }
   .row-head {
@@ -1128,4 +1204,348 @@ html[data-theme="light"] .field select:focus {
   .mobile-bar {
     display: flex;
   }
+}
+
+
+/* ── v2 Upgrades: Sticky Sortable Table, Watchlists, Inline Edit & Screener Chart ── */
+
+/* Desktop padding only. Declared after the 900px media query, so an unscoped
+   rule here would beat the phone padding and re-break the narrow layout. */
+@media (min-width: 901px) {
+  .main {
+    padding: var(--space-lg) 32px;
+  }
+}
+.main-inner {
+  max-width: 1440px;
+}
+.page-head {
+  margin-bottom: 18px;
+}
+
+.scroll-area {
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.dash-table {
+  min-width: 1180px;
+}
+
+.row-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 1px 0 var(--rule);
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: var(--space-xs) 6px;
+  margin: calc(var(--space-xs) * -1) -6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease;
+}
+.sort-btn:hover {
+  color: var(--ink);
+  background: var(--overlay-4);
+}
+html[data-theme="light"] .sort-btn:hover {
+  background: var(--overlay-4);
+}
+.sort-btn[data-active="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sort-arrows {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 0.78;
+  font-size: 8px;
+  gap: 1px;
+}
+.sort-arrows span {
+  opacity: 0.32;
+}
+.sort-arrows span[data-on="true"] {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.wl-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-md);
+}
+.wl-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.wl-tab:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.wl-tab[data-active="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.pill-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.pill-toggle:hover {
+  color: var(--ink);
+  border-color: var(--ink-2);
+}
+.pill-toggle[data-on="true"] {
+  background: var(--overlay-4);
+  color: var(--ink);
+  border-color: var(--ink-2);
+}
+html[data-theme="light"] .pill-toggle[data-on="true"] {
+  background: var(--overlay-4);
+}
+.pill-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.chart-tabs {
+  display: inline-flex;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border-radius: 999px;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+}
+.chart-tab {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.chart-tab:hover {
+  color: var(--ink);
+}
+.chart-tab[data-active="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.hover-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  min-height: 26px;
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--overlay-1);
+  border: 1px solid var(--rule);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+html[data-theme="light"] .hover-readout {
+  background: var(--overlay-1);
+}
+
+.google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.google-btn:hover {
+  border-color: var(--accent);
+  background: var(--paper-3);
+}
+
+.sync-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin: 12px 0 var(--space-xs);
+  border-radius: 10px;
+  background: var(--accent-a1);
+  border: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.row-stock-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+}
+.row-stock-btn:hover .row-symbol {
+  color: var(--accent);
+}
+
+.days-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-sm);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--accent-a3);
+  color: var(--ink);
+}
+.days-pill[data-fresh="true"] {
+  background: var(--positive-a2);
+  color: var(--positive-ink);
+}
+html[data-theme="light"] .days-pill[data-fresh="true"] {
+  background: var(--positive-a1);
+  color: var(--positive-ink);
+}
+
+
+/* ── v3 Upgrades: Full-Page Scroll Sticky Top Header & Bulk Select/Delete ── */
+
+.main {
+  padding: 0 28px;
+}
+
+.dash-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  padding-top: 20px;
+  padding-bottom: var(--space-lg);
+  padding-right: var(--space-xs);
+}
+
+.page > .scroll-area {
+  padding-top: 20px;
+  padding-bottom: var(--space-lg);
+}
+
+.dash-table {
+  min-width: 1220px;
+}
+
+/* Offset below .row-sticky, which also pins at top:0. Two elements at the
+   same offset would stack on top of each other. */
+.sticky-head-group {
+  position: sticky;
+  top: 41px;
+  z-index: 15;
+  background: var(--paper);
+}
+
+.row-sticky {
+  position: static;
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px var(--space-md);
+  background: var(--paper-2);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.row-check-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.row-check {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.row[data-selected="true"] {
+  background: var(--accent-a2);
+}
+html[data-theme="light"] .row[data-selected="true"] {
+  background: var(--accent-a1);
+}
+
+.btn-danger-ghost {
+  background: var(--apricot-a1);
+  color: var(--apricot);
+  box-shadow: inset 0 0 0 1px var(--apricot-a3);
+}
+.btn-danger-ghost:hover {
+  background: var(--apricot-a2);
 }

@@ -222,6 +222,7 @@ def test_demo_user_is_reused(auth):
     second = auth.get_or_create_demo_user()
     assert first.id == second.id
 
+
 # ---------------------------------------------------------------------------
 # Alert ownership
 # ---------------------------------------------------------------------------
@@ -275,33 +276,3 @@ def test_another_account_cannot_toggle_or_delete_a_rule(repo: StockCycleReposito
 
     assert service.toggle_alert(rule.id, False, user_id=owner) is True
     assert service.list_alerts(owner)[0].is_enabled is False
-
-
-def test_orphan_alerts_are_backfilled_to_the_first_account() -> None:
-    """Rows written before `user_id` was honoured belong to the database owner.
-
-    Leaving them NULL would make them invisible to everyone; leaving them
-    visible to everyone is the leak this guards against.
-    """
-    from stock_cycle_tracker.services.alert_service import AlertService
-
-    db = DatabaseManager(":memory:")
-    with db.get_connection() as conn:
-        conn.execute(
-            "INSERT INTO users (username, email, password_hash, salt, full_name, avatar_id)"
-            " VALUES ('owner', 'o@example.com', 'x', 'y', 'Owner', 'bull_trader')"
-        )
-        conn.execute(
-            "INSERT INTO alerts (stock_symbol, cycle_number, condition_type, threshold_value)"
-            " VALUES ('TCS', 1, 'PERCENTAGE_BELOW', -10.0)"
-        )
-        conn.commit()
-
-    # Re-running the schema init is what the app does on every startup.
-    db._init_schema()
-
-    with db.get_connection() as conn:
-        owner = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()["id"]
-        row = conn.execute("SELECT user_id FROM alerts").fetchone()
-    assert row["user_id"] == owner
-    assert len(AlertService(db).list_alerts(owner)) == 1

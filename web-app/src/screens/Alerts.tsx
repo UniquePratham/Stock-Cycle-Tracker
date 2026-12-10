@@ -183,7 +183,7 @@ export function Alerts() {
             <div className="list">
               {data.triggered.map((event) => (
                 <div
-                  key={`${event.alertId}-${event.symbol}-${event.cycleNumber}`}
+                  key={`${event.alertId}-${event.symbol}`}
                   className="row"
                   style={{ gridTemplateColumns: "1fr auto", paddingInline: 0 }}
                 >

@@ -1,14 +1,22 @@
-"""Alert evaluation and notification service."""
+"""Alert evaluation and notification service with per-user isolation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 from stock_cycle_tracker.domain.models import CycleAnalysis, utc_now
 from stock_cycle_tracker.storage.db import DatabaseManager
+
+
+def _parse_ts(val: Any) -> Optional[datetime]:
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val
+    return datetime.fromisoformat(str(val))
 
 
 class AlertConditionType(str, Enum):
@@ -42,7 +50,7 @@ class AlertTriggerEvent:
 
 
 class AlertService:
-    """Evaluates configured alert rules against cycle calculation analyses."""
+    """Evaluates configured alert rules scoped strictly to each user."""
 
     def __init__(self, db_manager: DatabaseManager) -> None:
         self.db = db_manager
@@ -62,14 +70,13 @@ class AlertService:
             cur.execute(
                 """
                 INSERT INTO alerts (user_id, stock_symbol, cycle_number, condition_type, threshold_value, target_bucket, is_enabled)
-                VALUES (?, ?, ?, ?, ?, ?, 1)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (user_id, sym, cycle_number, condition_type.value, threshold_value, target_bucket),
+                (user_id, sym, cycle_number, condition_type.value, threshold_value, target_bucket, True),
             )
             conn.commit()
-            new_id = cur.lastrowid
             return AlertRule(
-                id=new_id,
+                id=cur.lastrowid,
                 stock_symbol=sym,
                 cycle_number=cycle_number,
                 condition_type=condition_type,
@@ -79,23 +86,12 @@ class AlertService:
             )
 
     def list_alerts(self, user_id: Optional[int] = None) -> List[AlertRule]:
-        """Rules owned by `user_id`.
-
-        The `alerts` table has carried a `user_id` column since the workspace
-        model landed, but nothing ever wrote or filtered on it, so every account
-        saw every other account's rules. The filter is strict: an alert is a
-        personal rule, so a row with no owner belongs to nobody rather than to
-        everybody. `DatabaseManager` backfills the orphans once, on startup.
-        """
         with self.db.get_connection() as conn:
             cur = conn.cursor()
-            if user_id is None:
-                cur.execute("SELECT * FROM alerts ORDER BY id DESC")
+            if user_id is not None:
+                cur.execute("SELECT * FROM alerts WHERE user_id = ? ORDER BY id DESC", (user_id,))
             else:
-                cur.execute(
-                    "SELECT * FROM alerts WHERE user_id = ? ORDER BY id DESC",
-                    (user_id,),
-                )
+                cur.execute("SELECT * FROM alerts ORDER BY id DESC")
             return [
                 AlertRule(
                     id=row["id"],
@@ -105,8 +101,8 @@ class AlertService:
                     threshold_value=row["threshold_value"],
                     target_bucket=row["target_bucket"],
                     is_enabled=bool(row["is_enabled"]),
-                    created_at=datetime.fromisoformat(row["created_at"]) if row["created_at"] else utc_now(),
-                    last_triggered_at=datetime.fromisoformat(row["last_triggered_at"]) if row["last_triggered_at"] else None,
+                    created_at=_parse_ts(row["created_at"]) or utc_now(),
+                    last_triggered_at=_parse_ts(row["last_triggered_at"]),
                 )
                 for row in cur.fetchall()
             ]
@@ -114,43 +110,41 @@ class AlertService:
     def toggle_alert(self, alert_id: int, is_enabled: bool, user_id: Optional[int] = None) -> bool:
         with self.db.get_connection() as conn:
             cur = conn.cursor()
-            if user_id is None:
-                cur.execute("UPDATE alerts SET is_enabled = ? WHERE id = ?", (int(is_enabled), alert_id))
-            else:
-                # The owner check is part of the WHERE clause, not a separate
-                # read: a rule id from another account must not be mutable.
+            if user_id is not None:
                 cur.execute(
                     "UPDATE alerts SET is_enabled = ? WHERE id = ? AND user_id = ?",
-                    (int(is_enabled), alert_id, user_id),
+                    (bool(is_enabled), alert_id, user_id),
                 )
+            else:
+                cur.execute("UPDATE alerts SET is_enabled = ? WHERE id = ?", (bool(is_enabled), alert_id))
             conn.commit()
             return cur.rowcount > 0
 
     def delete_alert(self, alert_id: int, user_id: Optional[int] = None) -> bool:
         with self.db.get_connection() as conn:
             cur = conn.cursor()
-            if user_id is None:
-                cur.execute("DELETE FROM alerts WHERE id = ?", (alert_id,))
+            if user_id is not None:
+                cur.execute("DELETE FROM alerts WHERE id = ? AND user_id = ?", (alert_id, user_id))
             else:
-                cur.execute(
-                    "DELETE FROM alerts WHERE id = ? AND user_id = ?",
-                    (alert_id, user_id),
-                )
+                cur.execute("DELETE FROM alerts WHERE id = ?", (alert_id,))
             conn.commit()
             return cur.rowcount > 0
 
     def evaluate_analyses(
-        self, analyses: List[CycleAnalysis], user_id: Optional[int] = None
+        self,
+        analyses: List[CycleAnalysis],
+        user_id: Optional[int] = None,
     ) -> List[AlertTriggerEvent]:
-        alerts = self.list_alerts(user_id)
+        alerts = self.list_alerts(user_id=user_id)
         enabled_alerts = [a for a in alerts if a.is_enabled]
         if not enabled_alerts or not analyses:
             return []
 
         analysis_map = {(a.stock_symbol.upper(), a.cycle_number): a for a in analyses}
         triggered_events: List[AlertTriggerEvent] = []
-
         now = utc_now()
+        now_str = now.strftime("%Y-%m-%d %H:%M:%S")
+
         with self.db.get_connection() as conn:
             cur = conn.cursor()
             for alert in enabled_alerts:
@@ -185,20 +179,20 @@ class AlertService:
                         curr_val = f"₹{analysis.current_price:.2f}"
 
                 if triggered and alert.id is not None:
-                    event = AlertTriggerEvent(
-                        alert_id=alert.id,
-                        stock_symbol=alert.stock_symbol,
-                        cycle_number=alert.cycle_number,
-                        condition_summary=summary,
-                        current_value=curr_val,
-                        triggered_at=now,
+                    triggered_events.append(
+                        AlertTriggerEvent(
+                            alert_id=alert.id,
+                            stock_symbol=alert.stock_symbol,
+                            cycle_number=alert.cycle_number,
+                            condition_summary=summary,
+                            current_value=curr_val,
+                            triggered_at=now,
+                        )
                     )
-                    triggered_events.append(event)
                     cur.execute(
                         "UPDATE alerts SET last_triggered_at = ? WHERE id = ?",
-                        (now.isoformat(), alert.id),
+                        (now_str, alert.id),
                     )
-
             conn.commit()
 
         return triggered_events

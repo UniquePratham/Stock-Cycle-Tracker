@@ -19,6 +19,7 @@ export function Dashboard({
   onGo: (page: Page) => void;
 }) {
   const [analyses, setAnalyses] = useState<Analysis[] | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
@@ -29,7 +30,8 @@ export function Dashboard({
     setRefreshing(refresh);
     try {
       const result = await call<{ analyses: Analysis[] }>("dashboard", { refresh });
-      setAnalyses(result.analyses);
+      setAnalyses(result.analyses ?? []);
+      setLoaded(true);
       setError(null);
     } catch (caught) {
       setError((caught as { message: string }).message);
@@ -40,6 +42,16 @@ export function Dashboard({
 
   useEffect(() => {
     void load();
+    // A reply can be missed if the poll loop exits between two requests. One
+    // retry after a short delay is cheaper than a screen that never leaves
+    // "Loading…", and it is idempotent: the handler only reads.
+    const retry = window.setTimeout(() => {
+      setAnalyses((current) => {
+        if (current === null) void load();
+        return current;
+      });
+    }, 2500);
+    return () => window.clearTimeout(retry);
   }, []);
 
   const filtered = useMemo(() => {
@@ -72,6 +84,19 @@ export function Dashboard({
   }
 
   if (!analyses) {
+    // A load that has finished with no rows is an empty workspace, not a
+    // pending request. Showing "Loading…" forever was the bug.
+    if (loaded) {
+      return (
+        <div className="empty">
+          <h3>No cycles tracked yet</h3>
+          <p>Add a stock and a historical reference date to start tracking its annual cycle.</p>
+          <button className="btn" onClick={() => onGo("cycles")}>
+            Add your first cycle
+          </button>
+        </div>
+      );
+    }
     return <div className="empty">Loading…</div>;
   }
 

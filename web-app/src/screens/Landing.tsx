@@ -30,9 +30,12 @@ export function Landing({
           <a className="btn btn-quiet" href="#method">
             How it works
           </a>
-          {/* The hero carries the two account actions. Repeating them here
-              gave the page four buttons for two destinations, and the pair in
-              the header competed with the pair that matters. */}
+          <button className="btn btn-quiet" onClick={onSignIn}>
+            Sign in
+          </button>
+          <button className="btn" onClick={onSignUp}>
+            Create account
+          </button>
         </div>
       </header>
 
@@ -60,6 +63,7 @@ export function Landing({
               {demoEnabled ? "Create account" : "Sign in"}
             </button>
           </div>
+
           <div className="hero-facts">
             <span className="hero-fact">
               <IconHistory size={15} /> Annual recurrence
@@ -68,7 +72,7 @@ export function Landing({
               <IconChart size={15} /> Multi-timeframe charts
             </span>
             <span className="hero-fact">
-              <IconLock size={15} /> Local SQLite storage
+              <IconLock size={15} /> Your own account only
             </span>
           </div>
         </div>
@@ -121,7 +125,7 @@ export function Landing({
           >
             <span className="signal signal-down">
               <span className="signal-dot" />
-              Downside 5–10%
+              Downside 5-10%
             </span>
             <span className="example-label">vs reference high</span>
           </div>
@@ -129,39 +133,79 @@ export function Landing({
       </section>
 
       <section className="method" id="method">
-        <h2>Three steps, no black box</h2>
-        <div className="method-grid">
-          <div className="method-step">
-            <span className="method-num">01</span>
-            <h3>Choose a reference date</h3>
+        <div className="method-head">
+          <h2>How a cycle is built</h2>
+          <p>
+            One worked example, with the real dates. Nothing here is a summary of a summary. This is
+            the same arithmetic the dashboard runs.
+          </p>
+        </div>
+
+        {/* A worked example rather than three abstract steps. The dates are the
+            ones the resolver actually produces for 10 Jan 2014, so a reader can
+            check the claim against the app. */}
+        <ol className="method-steps">
+          <li className="method-step">
+            <div className="method-step-head">
+              <span className="method-num">01</span>
+              <h3>You give a date, not a rule</h3>
+            </div>
             <p>
-              Pick a stock and a historically significant date. Its day and month become the annual
-              anchor.
+              You enter <strong>10 Jan 2014</strong> for RELIANCE. Only the day and the month are
+              kept; the year is the historical evidence, not part of the anchor.
             </p>
-          </div>
-          <div className="method-step">
-            <span className="method-num">02</span>
-            <h3>The session resolves</h3>
+            <div className="method-figure">
+              <span className="method-figure-label">Anchor</span>
+              <span className="num">10 January</span>
+            </div>
+          </li>
+
+          <li className="method-step">
+            <div className="method-step-head">
+              <span className="method-num">02</span>
+              <h3>The session resolves forward</h3>
+            </div>
             <p>
-              A weekend or market holiday rolls forward to the next trading session, and that day's
-              high becomes the reference.
+              10 January 2026 is a Saturday, so the anchor rolls to the next session that actually
+              traded. A holiday rolls the same way. The high of that session becomes the reference.
             </p>
-          </div>
-          <div className="method-step">
-            <span className="method-num">03</span>
-            <h3>Track the cycle</h3>
+            <div className="method-figure">
+              <span className="method-figure-label">Resolved</span>
+              <span className="num">12 Jan 2026</span>
+              <span className="method-figure-note">Sat → Mon</span>
+            </div>
+          </li>
+
+          <li className="method-step">
+            <div className="method-step-head">
+              <span className="method-num">03</span>
+              <h3>Every year is measured against it</h3>
+            </div>
             <p>
-              Compare the current price against the reference high and read the move in the existing
-              percentage buckets.
+              The reference high is fixed. Each year the current price is compared to it, and the
+              move lands in a bucket, so the same stock can be read across a decade without
+              re-deriving anything.
             </p>
-          </div>
+            <div className="method-figure">
+              <span className="method-figure-label">Reference high</span>
+              <span className="num">₹1,478.46</span>
+              <span className="method-figure-note">vs ₹1,341.60 today</span>
+            </div>
+          </li>
+        </ol>
+
+        <div className="method-foot">
+          <p>
+            A weekend or holiday never silently shifts the answer: the resolved session is shown
+            before anything is saved, and the original date is kept beside it.
+          </p>
         </div>
       </section>
 
       <div className="trust">
         <IconShield size={16} />
-        Your stocks, cycles and alerts are stored in a local SQLite file and are visible only to
-        your account. No telemetry is collected.
+        Your stocks, cycles and alerts are visible only to your account. No telemetry is
+        collected.
       </div>
     </div>
   );

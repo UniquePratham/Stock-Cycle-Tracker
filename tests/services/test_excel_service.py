@@ -56,7 +56,7 @@ def test_excel_upload_and_import(service_setup):
     assert len(analyses) == 2
 
 
-def test_excel_export_18_columns(service_setup):
+def test_excel_export_22_columns(service_setup):
     cycle_service, excel_service = service_setup
     cycle_service.add_stock_cycle("RELIANCE", date(2014, 1, 10))
     analyses = cycle_service.get_dashboard_analyses()
@@ -69,11 +69,13 @@ def test_excel_export_18_columns(service_setup):
     wb = openpyxl.load_workbook(io.BytesIO(excel_bytes))
     ws = wb.active
     assert ws.title == "Cycle Analysis"
-    assert ws.max_column == 19
+    # 22 columns: the original 19 plus Watchlist, Cycle Start and Cycle End.
+    assert ws.max_column == 22
     assert ws.cell(row=1, column=1).value == "S.No."
-    assert ws.cell(row=1, column=2).value == "Stock Name"
-    assert ws.cell(row=1, column=19).value == "Last Data Refresh"
+    assert ws.cell(row=1, column=2).value == "Watchlist"
+    assert ws.cell(row=1, column=3).value == "Stock Name"
+    assert ws.cell(row=1, column=22).value == "Last Data Refresh"
 
     # Data row check
-    assert ws.cell(row=2, column=2).value == "RELIANCE"
-    assert ws.cell(row=2, column=4).value == "Cycle 1"
+    assert ws.cell(row=2, column=3).value == "RELIANCE"
+    assert ws.cell(row=2, column=5).value == "Cycle 1"

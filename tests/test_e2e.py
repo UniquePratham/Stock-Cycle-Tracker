@@ -202,7 +202,7 @@ def test_scenario_6_excel_import_and_export(e2e_harness):
     Scenario 6:
     Upload Excel with (Stock Name, Reference Date).
     Verify validation and automated cycle creation.
-    Download full 18-column Excel analysis and verify schema.
+    Download the full Excel analysis and verify schema.
     """
     cs: CycleService = e2e_harness["cycle_service"]
     excel_svc: ExcelService = e2e_harness["excel_service"]
@@ -236,15 +236,18 @@ def test_scenario_6_excel_import_and_export(e2e_harness):
     wb = openpyxl.load_workbook(io.BytesIO(exported_bytes))
     ws = wb.active
 
-    assert ws.max_column == 19
+    assert ws.max_column == 22
     assert ws.cell(row=1, column=1).value == "S.No."
-    assert ws.cell(row=1, column=2).value == "Stock Name"
-    assert ws.cell(row=1, column=9).value == "Reference High"
-    assert ws.cell(row=1, column=10).value == "Reference Low"
-    assert ws.cell(row=1, column=11).value == "Current Price"
-    assert ws.cell(row=1, column=12).value == "Price Type"
-    assert ws.cell(row=1, column=14).value == "% Change"
-    assert ws.cell(row=1, column=15).value == "Bucket"
+    assert ws.cell(row=1, column=2).value == "Watchlist"
+    assert ws.cell(row=1, column=3).value == "Stock Name"
+    # The fork inserted Watchlist at 2 and Cycle Start/End before the tail,
+    # so every column after the first shifted by one.
+    assert ws.cell(row=1, column=10).value == "Reference High"
+    assert ws.cell(row=1, column=11).value == "Reference Low"
+    assert ws.cell(row=1, column=12).value == "Current Price"
+    assert ws.cell(row=1, column=13).value == "Price Type"
+    assert ws.cell(row=1, column=15).value == "% Change"
+    assert ws.cell(row=1, column=16).value == "Bucket"
 
 
 def test_scenario_7_market_status_price_modes(e2e_harness):

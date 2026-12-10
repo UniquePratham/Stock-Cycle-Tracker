@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Rio serves the bundle from `src/stock_cycle_tracker/ui/assets/app.html`, not
-// from `web/dist`. Copying it here is what makes `npm run build` actually
+// from `web-app/dist`. Copying it here is what makes `npm run build` actually
 // change what the app serves; without it the build succeeds, the dist is fresh,
 // and the running app keeps serving the previous bundle.
 function publishToAssets(): Plugin {
