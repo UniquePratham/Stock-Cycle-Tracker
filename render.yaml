@@ -1,0 +1,17 @@
+# Render reads this file from the repository root. The service's Root Directory
+# is the repo root, so the build and start commands go through the two scripts
+# here rather than assuming the backend is at the root.
+services:
+  - type: web
+    name: stock-cycle-tracker
+    runtime: python
+    plan: free
+    buildCommand: python build.py
+    startCommand: python start.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: PORT
+        value: "10000"
+      - key: ENABLE_DEMO_LOGIN
+        value: "1"
