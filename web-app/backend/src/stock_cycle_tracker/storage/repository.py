@@ -228,17 +228,31 @@ class StockCycleRepository:
                 conn.commit()
                 wl = Watchlist(id=cur.lastrowid, user_id=user_id, name="Watchlist 1", is_primary=True)
 
+            # Only write when there is something to fix. This ran an UPDATE on
+            # every cycle row on every call, including the read-only path that
+            # `list_watchlists` takes, which made a one-row read take 2.5s on a
+            # pooled Postgres connection.
             if user_id is not None:
                 cur.execute(
-                    "UPDATE cycles SET watchlist_id = ? WHERE user_id = ? AND watchlist_id IS NULL",
-                    (wl.id, user_id),
+                    "SELECT 1 FROM cycles WHERE user_id = ? AND watchlist_id IS NULL LIMIT 1",
+                    (user_id,),
                 )
             else:
                 cur.execute(
-                    "UPDATE cycles SET watchlist_id = ? WHERE user_id IS NULL AND watchlist_id IS NULL",
-                    (wl.id,),
+                    "SELECT 1 FROM cycles WHERE user_id IS NULL AND watchlist_id IS NULL LIMIT 1"
                 )
-            conn.commit()
+            if cur.fetchone() is not None:
+                if user_id is not None:
+                    cur.execute(
+                        "UPDATE cycles SET watchlist_id = ? WHERE user_id = ? AND watchlist_id IS NULL",
+                        (wl.id, user_id),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE cycles SET watchlist_id = ? WHERE user_id IS NULL AND watchlist_id IS NULL",
+                        (wl.id,),
+                    )
+                conn.commit()
             return wl
 
     def list_watchlists(self, user_id: Optional[int] = None) -> List[Watchlist]:

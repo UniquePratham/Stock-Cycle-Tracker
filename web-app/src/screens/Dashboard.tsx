@@ -12,9 +12,11 @@ type Page = "dashboard" | "cycles" | "excel" | "alerts" | "chart";
  * split bar is the only chart here; the real chart is its own screen.
  */
 export function Dashboard({
+  watchlistId,
   onOpenChart,
   onGo,
 }: {
+  watchlistId: number | null;
   onOpenChart: (symbol: string) => void;
   onGo: (page: Page) => void;
 }) {
@@ -29,7 +31,10 @@ export function Dashboard({
   const load = async (refresh = false) => {
     setRefreshing(refresh);
     try {
-      const result = await call<{ analyses: Analysis[] }>("dashboard", { refresh });
+      const result = await call<{ analyses: Analysis[] }>("dashboard", {
+        refresh,
+        watchlistId: watchlistId ?? undefined,
+      });
       setAnalyses(result.analyses ?? []);
       setLoaded(true);
       setError(null);
@@ -42,11 +47,16 @@ export function Dashboard({
 
   useEffect(() => {
     // The dashboard mounts in the same tick as the signup response that sets
-    // the session cookie. Starting the request immediately can race the cookie
-    // being committed, so the first call waits one frame.
+    // the session cookie, so the first call waits one frame for the cookie to
+    // be committed.
+    //
+    // The cleanup must not cancel an in-flight load: `watchlistId` can change
+    // while a request is pending, and clearing the timer would leave the screen
+    // on "Loading…" with the reply already discarded. The request is allowed to
+    // finish and write its state; a newer one simply overwrites it.
     const start = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(start);
-  }, []);
+  }, [watchlistId]);
 
   const filtered = useMemo(() => {
     if (!analyses) return [];
@@ -91,7 +101,27 @@ export function Dashboard({
         </div>
       );
     }
-    return <div className="empty">Loading…</div>;
+    // A skeleton of the frame the page is about to paint. The first load
+    // against a cold database takes a few seconds, and a bare "Loading…" reads
+    // as broken; a skeleton holds the layout so nothing jumps when it arrives.
+    return (
+      <div className="skeleton" aria-busy="true" aria-live="polite">
+        <span className="sr-only">Loading the overview</span>
+        <div className="skeleton-tally">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton-item">
+              <div className="skeleton-line" style={{ width: 72 }} />
+              <div className="skeleton-line skeleton-lg" style={{ width: 40 }} />
+            </div>
+          ))}
+        </div>
+        <div className="skeleton-rows">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="skeleton-row" />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   const stocks = new Set(analyses.map((row) => row.symbol)).size;

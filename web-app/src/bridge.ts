@@ -22,7 +22,17 @@ const BASE = "";
  *
  * `action` names the handler; `payload` is whatever that handler expects.
  */
-export async function call<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+export async function call<T>(
+  action: string,
+  payload: Record<string, unknown> = {},
+  timeoutMs = 30_000,
+): Promise<T> {
+  // A request with no timeout looks identical to a hang. The first dashboard
+  // load against a cold database can take fifteen seconds, and without a bound
+  // the screen sits on "Loading…" with no way to tell slow from broken.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let response: Response;
   try {
     response = await fetch(`${BASE}/api/bridge`, {
@@ -30,9 +40,15 @@ export async function call<T>(action: string, payload: Record<string, unknown> =
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       body: JSON.stringify({ action, payload }),
+      signal: controller.signal,
     });
-  } catch {
+  } catch (error) {
+    if ((error as { name?: string }).name === "AbortError") {
+      throw { message: "The server took too long to answer. Try again." } as ApiError;
+    }
     throw { message: "Could not reach the server. Check your connection." } as ApiError;
+  } finally {
+    clearTimeout(timer);
   }
 
   // Read the body as text first: a host that answers with an HTML error page

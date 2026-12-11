@@ -1551,3 +1551,256 @@ html[data-theme="light"] .row[data-selected="true"] {
 .btn-danger-ghost:hover {
   background: var(--apricot-a2);
 }
+
+/* ── Top bar ──────────────────────────────────────────────────────────── */
+
+/* The top bar carries the page title, the market session and the watchlist
+   switcher. It is what makes the app read as a market tool: the state you care
+   about is always visible, not buried in a page. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-2);
+  flex: none;
+}
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.topbar-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex: none;
+}
+.topbar-menu {
+  display: none;
+}
+
+/* ── Market clock ─────────────────────────────────────────────────────── */
+
+.market-clock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 6px var(--space-md);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+}
+.market-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.market-clock[data-open="true"] .market-dot {
+  background: var(--positive-ink);
+  box-shadow: 0 0 0 3px var(--positive-a1);
+}
+.market-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.market-state {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.market-clock[data-open="true"] .market-state {
+  color: var(--positive-ink);
+}
+.market-detail {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── Watchlist bar ────────────────────────────────────────────────────── */
+
+.wl-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  flex: none;
+}
+.wl-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.wl-tab:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.wl-tab[data-active="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.wl-new {
+  border-style: dashed;
+  color: var(--muted);
+}
+.wl-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.wl-add input {
+  min-height: 30px;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--accent);
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  width: 140px;
+}
+.wl-error {
+  font-size: 12px;
+  color: var(--apricot);
+}
+
+@media (max-width: 900px) {
+  .topbar-menu {
+    display: grid;
+  }
+  .topbar {
+    padding: var(--space-sm) var(--space-md);
+  }
+  .wl-bar {
+    padding: var(--space-sm) var(--space-md);
+  }
+  .market-detail {
+    display: none;
+  }
+}
+
+/* ── Dialog ───────────────────────────────────────────────────────────── */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg);
+  background: var(--scrim);
+  backdrop-filter: blur(2px);
+}
+.dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: var(--space-lg);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  box-shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.6);
+}
+.dialog h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.dialog-body {
+  margin-top: var(--space-sm);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+.btn-danger {
+  background: var(--apricot);
+  color: var(--accent-ink);
+}
+.btn-danger:hover {
+  filter: brightness(1.08);
+}
+
+/* ── Loading skeleton ─────────────────────────────────────────────────── */
+
+/* A skeleton holds the layout while the first request is in flight. It carries
+   no motion, so it reads the same under reduced motion. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding-top: var(--space-md);
+}
+.skeleton-tally {
+  display: flex;
+  gap: var(--space-xl);
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.skeleton-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.skeleton-line {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--overlay-3);
+}
+.skeleton-lg {
+  height: 22px;
+}
+.skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.skeleton-row {
+  height: 44px;
+  border-radius: var(--radius-inner);
+  background: var(--overlay-2);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

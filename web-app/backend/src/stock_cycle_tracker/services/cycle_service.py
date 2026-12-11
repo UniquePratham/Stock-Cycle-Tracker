@@ -140,7 +140,14 @@ def _yahoo_ticker_for_stock(stock: Stock) -> Optional[str]:
 class CycleService:
     """Orchestrates repository, market data provider, cycle engine, and background batch sync."""
 
-    SYNC_INLINE_THRESHOLD = 25   # Watchlists larger than this return snapshots instantly + sync in background
+    # Any watchlist returns its persisted snapshots immediately and refreshes
+    # in the background. The old threshold of 25 meant a small watchlist took
+    # the slow path and fetched live market data for every cycle on every load,
+    # which made a four-cycle dashboard take twelve seconds.
+    #
+    # A caller that needs a live price (the chart, and the market-status test)
+    # passes `force_refresh=True`, which bypasses this and fetches inline.
+    SYNC_INLINE_THRESHOLD = 0
     BATCH_CHUNK_SIZE = 40        # Safe chunk size to avoid Yahoo Finance 429 rate limits
     SNAPSHOT_MAX_AGE_LIVE = 900      # 15 min during market hours
     SNAPSHOT_MAX_AGE_CLOSED = 21600  # 6 hours when market is closed
@@ -379,8 +386,10 @@ class CycleService:
             return []
 
         # Large watchlist (> 25 cycles, e.g. 2,146 stocks):
-        # Return persisted snapshots immediately (< 1s) and sync unsynced/stale rows in background.
-        if len(rows) > self.SYNC_INLINE_THRESHOLD:
+        # Return persisted snapshots immediately and sync unsynced/stale rows in
+        # the background. `force_refresh` opts into the inline path, which is
+        # what a caller that needs a live price asks for.
+        if not force_refresh and len(rows) > self.SYNC_INLINE_THRESHOLD:
             wl_names = {w.id: w.name for w in self.repo.list_watchlists(user_id=user_id)}
             analyses: List[CycleAnalysis] = []
             missing_or_stale = 0

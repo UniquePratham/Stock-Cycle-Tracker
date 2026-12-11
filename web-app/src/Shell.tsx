@@ -6,6 +6,8 @@ import { Cycles } from "./screens/Cycles";
 import { Excel } from "./screens/Excel";
 import { Alerts } from "./screens/Alerts";
 import { Chart } from "./screens/Chart";
+import { MarketClock } from "./components/MarketClock";
+import { WatchlistBar } from "./components/WatchlistBar";
 import {
   IconAlerts,
   IconChevronLeft,
@@ -22,17 +24,19 @@ import {
 type Page = "dashboard" | "cycles" | "excel" | "alerts" | "chart";
 
 const NAV: { id: Page; label: string; Icon: typeof IconDashboard }[] = [
-  { id: "dashboard", label: "Dashboard", Icon: IconDashboard },
+  { id: "dashboard", label: "Overview", Icon: IconDashboard },
   { id: "cycles", label: "Cycles", Icon: IconCycles },
-  { id: "excel", label: "Excel", Icon: IconExcel },
+  { id: "excel", label: "Workbook", Icon: IconExcel },
   { id: "alerts", label: "Alerts", Icon: IconAlerts },
 ];
 
 /**
- * The signed-in frame: a rail and the page.
+ * The signed-in frame.
  *
- * The rail collapses to an icon strip. The width transition is CSS, so it runs
- * on the compositor and does not re-render the page.
+ * A rail for navigation, a top bar that carries the market clock and the
+ * watchlist switcher, and the page below. The top bar is what makes the app
+ * feel like a market tool rather than a settings panel: the session state and
+ * the watchlist you are looking at are always visible.
  */
 export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [page, setPage] = useState<Page>("dashboard");
@@ -40,10 +44,8 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
   const [mobileOpen, setMobileOpen] = useState(false);
   const [symbol, setSymbol] = useState<string | null>(null);
   const [light, setLight] = useState(false);
+  const [watchlistId, setWatchlistId] = useState<number | null>(null);
 
-  // The theme attribute goes on `<html>`, not on the shell. `body` sits outside
-  // the shell, so a token override scoped to `.shell` would leave the page
-  // ground dark while the shell turned light.
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
   }, [light]);
@@ -54,8 +56,13 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
     setMobileOpen(false);
   };
 
+  const title = symbol
+    ? symbol
+    : NAV.find((item) => item.id === page)?.label ?? "Overview";
+
   return (
-    <div className="shell" data-theme={light ? "light" : "dark"}>      <aside className="rail" data-collapsed={collapsed} data-open={mobileOpen}>
+    <div className="shell" data-theme={light ? "light" : "dark"}>
+      <aside className="rail" data-collapsed={collapsed} data-open={mobileOpen}>
         <div className="rail-brand">
           <Logo size={32} />
           <div>
@@ -68,7 +75,6 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
           className="rail-item"
           onClick={() => setCollapsed((value) => !value)}
           aria-label={collapsed ? "Expand the navigation" : "Collapse the navigation"}
-          title={collapsed ? "Expand the navigation" : undefined}
         >
           {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
           <span className="rail-label">Collapse</span>
@@ -79,8 +85,11 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
             <button
               key={id}
               className="rail-item"
-              data-active={page === id}
-              onClick={() => go(id)}
+              data-active={page === id && !symbol}
+              onClick={() => {
+                setSymbol(null);
+                go(id);
+              }}
               title={collapsed ? label : undefined}
             >
               <Icon />
@@ -93,10 +102,7 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
 
         <div className="rail-foot">
           <div className="rail-user">
-            <span
-              className="rail-mark"
-              style={{ background: user.avatarColor, color: "#0f1223" }}
-            >
+            <span className="rail-mark" style={{ background: user.avatarColor, color: "#0f1223" }}>
               {user.displayName.slice(0, 1).toUpperCase()}
             </span>
             <div className="rail-user-text">
@@ -114,12 +120,7 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
             >
               {light ? <IconMoon /> : <IconSun />}
             </button>
-            <button
-              className="icon-btn"
-              onClick={onSignOut}
-              aria-label="Sign out"
-              title="Sign out"
-            >
+            <button className="icon-btn" onClick={onSignOut} aria-label="Sign out" title="Sign out">
               <IconLogout />
             </button>
           </div>
@@ -127,28 +128,47 @@ export function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }
       </aside>
 
       <div className="main-column">
-        <div className="mobile-bar">
-          <div className="rail-brand">
-            <Logo size={28} />
-            <div className="rail-name">Cycle Tracker</div>
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="icon-btn topbar-menu"
+              onClick={() => setMobileOpen((value) => !value)}
+              aria-label="Toggle navigation"
+            >
+              <IconMenu />
+            </button>
+            <h1 className="topbar-title">{title}</h1>
           </div>
-          <button
-            className="icon-btn"
-            onClick={() => setMobileOpen((value) => !value)}
-            aria-label="Toggle navigation"
-          >
-            <IconMenu />
-          </button>
-        </div>
+          <div className="topbar-right">
+            <MarketClock />
+          </div>
+        </header>
+
+        <WatchlistBar
+          activeId={watchlistId}
+          onSelect={(id) => {
+            setWatchlistId(id);
+            setSymbol(null);
+            setPage("dashboard");
+          }}
+        />
 
         <main className="main">
           <div className="main-inner">
-            {page === "dashboard" && <Dashboard onOpenChart={(s) => go("chart", s)} onGo={go} />}
-            {page === "cycles" && <Cycles onOpenChart={(s) => go("chart", s)} />}
-            {page === "excel" && <Excel />}
-            {page === "alerts" && <Alerts />}
-            {page === "chart" && symbol && (
-              <Chart symbol={symbol} onBack={() => go("dashboard")} />
+            {symbol ? (
+              <Chart symbol={symbol} onBack={() => setSymbol(null)} />
+            ) : page === "dashboard" ? (
+              <Dashboard
+                watchlistId={watchlistId}
+                onOpenChart={(s) => go("chart", s)}
+                onGo={go}
+              />
+            ) : page === "cycles" ? (
+              <Cycles watchlistId={watchlistId} onOpenChart={(s) => go("chart", s)} />
+            ) : page === "excel" ? (
+              <Excel />
+            ) : (
+              <Alerts />
             )}
           </div>
         </main>

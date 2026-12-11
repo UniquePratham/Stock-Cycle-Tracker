@@ -1,0 +1,37 @@
+Redesign the shell and fix the slow dashboard
+
+The UI was unchanged because I had been fixing plumbing, not design. This
+changes the shape of the app and fixes the reason it felt broken.
+
+Shell
+- A top bar carrying the page title and a live market clock: the IST time, the
+  session state, and how long until the next boundary. Computed from the
+  browser's own clock converted to Asia/Kolkata, so it is correct in any
+  timezone without a server round trip.
+- A watchlist switcher. The backend has supported multiple watchlists since the
+  fork merged, but the UI only ever showed the primary one. It now has a tab per
+  list and a control to add one, and the dashboard and cycles screens filter by
+  the selected list.
+- The rail labels are the product's own nouns: Overview, Cycles, Workbook,
+  Alerts.
+
+Why the dashboard sat on Loading
+- It was not a transport bug. get_dashboard_analyses took 12 seconds because the
+  fast path only applied above 25 cycles, so a four-cycle watchlist fetched live
+  market data for every cycle on every load. The fast path is now the default
+  and force_refresh opts into the inline fetch.
+- get_or_create_default_watchlist ran an UPDATE over every cycle row on every
+  call, including the read-only path list_watchlists takes. It now checks for
+  rows to fix first and only writes when there are some.
+- The bridge has a 30s timeout, so a slow request reports itself instead of
+  looking like a hang, and the dashboard shows a skeleton rather than a bare
+  loading line.
+
+Also
+- window.confirm on Cycles replaced with a real dialog: Escape closes it, the
+  destructive action states its consequence, and it can be styled.
+
+Verified: 51 tests pass, the bundle builds, and the dashboard loads with the new
+top bar, market clock and watchlist switcher.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { call } from "../bridge";
 import type { ResolvedDate, Stock } from "../types";
 import { IconChart, IconInbox, IconPlus, IconTrash, IconWarning } from "../icons";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 /**
  * The reference-date workflow and the tracked list.
@@ -9,7 +10,13 @@ import { IconChart, IconInbox, IconPlus, IconTrash, IconWarning } from "../icons
  * The form previews the resolved trading session before anything is written, so
  * a weekend roll-forward is never silent.
  */
-export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void }) {
+export function Cycles({
+  watchlistId,
+  onOpenChart,
+}: {
+  watchlistId: number | null;
+  onOpenChart: (symbol: string) => void;
+}) {
   const [stocks, setStocks] = useState<Stock[] | null>(null);
   const [symbol, setSymbol] = useState("");
   const [referenceDate, setReferenceDate] = useState("");
@@ -20,7 +27,9 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
 
   const load = async () => {
     try {
-      const result = await call<{ stocks: Stock[] }>("cycles");
+      const result = await call<{ stocks: Stock[] }>("cycles", {
+        watchlistId: watchlistId ?? undefined,
+      });
       setStocks(result.stocks);
     } catch (caught) {
       setError((caught as { message: string }).message);
@@ -29,7 +38,7 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [watchlistId]);
 
   // Resolve the date as it is typed, so the roll-forward is visible up front.
   useEffect(() => {
@@ -75,13 +84,24 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
     }
   };
 
-  const remove = async (kind: "cycle" | "stock", id: number, label: string) => {
-    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+  // A pending delete is held here and confirmed in a real dialog. A browser
+  // `confirm()` blocks the page and cannot be styled or dismissed with Escape.
+  const [pending, setPending] = useState<
+    { kind: "cycle" | "stock"; id: number; label: string } | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const confirmRemove = async () => {
+    if (!pending) return;
+    setDeleting(true);
     try {
-      await call(kind === "cycle" ? "deleteCycle" : "deleteStock", { id });
+      await call(pending.kind === "cycle" ? "deleteCycle" : "deleteStock", { id: pending.id });
+      setPending(null);
       await load();
     } catch (caught) {
       setError((caught as { message: string }).message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -222,7 +242,7 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
                   </button>
                   <button
                     className="icon-btn"
-                    onClick={() => void remove("stock", stock.id, stock.symbol)}
+                    onClick={() => setPending({ kind: "stock", id: stock.id, label: stock.symbol })}
                     aria-label={`Remove ${stock.symbol}`}
                   >
                     <IconTrash size={16} />
@@ -255,7 +275,7 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
                     </span>
                     <button
                       className="icon-btn"
-                      onClick={() => void remove("cycle", cycle.id, `cycle ${cycle.number}`)}
+                      onClick={() => setPending({ kind: "cycle", id: cycle.id, label: `cycle ${cycle.number}` })}
                       aria-label={`Delete cycle ${cycle.number}`}
                     >
                       <IconTrash size={15} />
@@ -267,6 +287,20 @@ export function Cycles({ onOpenChart }: { onOpenChart: (symbol: string) => void 
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.kind === "stock" ? `Remove ${pending.label}?` : `Delete ${pending?.label}?`}
+        body={
+          pending?.kind === "stock"
+            ? "The stock and every cycle recorded against it are removed. This cannot be undone."
+            : "The cycle is removed from this stock. The stock itself stays. This cannot be undone."
+        }
+        confirmLabel={pending?.kind === "stock" ? "Remove stock" : "Delete cycle"}
+        busy={deleting}
+        onConfirm={() => void confirmRemove()}
+        onCancel={() => setPending(null)}
+      />
     </div>
   );
 }
