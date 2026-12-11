@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stock-cycle-tracker"
+version = "1.1.0"
+description = "Research-driven Stock Cycle Tracker"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "psycopg[binary]>=3.1.0",
+    "pandas>=2.0.0",
+    "openpyxl>=3.1.0",
+    "plotly>=5.18.0",
+    "yfinance>=0.2.35",
+    "pydantic>=2.0.0",
+    "sqlalchemy>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# The package lives under web-app/backend/src. Declaring the path here is what
+# lets `pip install -e .` work from the repository root, which is where Render
+# runs it: the service's Root Directory is the repo root and that is a dashboard
+# setting render.yaml cannot change on an existing service.
+[tool.setuptools.packages.find]
+where = ["web-app/backend/src"]
+
+[tool.setuptools.package-data]
+"*" = ["*.png", "*.jpg", "*.ttf", "*.woff2", "*.svg", "*.ico", "*.html"]
+
+[tool.pytest.ini_options]
+pythonpath = ["web-app/backend/src"]
+testpaths = ["web-app/backend/tests"]
